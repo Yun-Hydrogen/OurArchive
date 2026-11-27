@@ -2,6 +2,10 @@
 import * as PIXI from 'pixi.js'
 import gsap from 'gsap'
 import type { PackageEmotion } from '../API/types'
+import type {
+  SkeletonBoneInfo,
+  SkeletonSlotBounds,
+} from '../SkeletonRender/skeletonTypes'
 import { useGlobalConfig } from '../ConfigProvider/useGlobalConfig'
 import { useBackgroundMusic } from '../AudioPlayer/useBackgroundMusic'
 import {
@@ -26,6 +30,9 @@ export interface EmotionStageAccess {
   getDesignScale(): number | null
   /** 角色包围盒（角色根容器本地坐标） */
   getCharacterFrame(): PIXI.Rectangle | null
+  getBone?(name: string): SkeletonBoneInfo | null
+  findBones?(pattern: string | RegExp): SkeletonBoneInfo[]
+  findSlotBounds?(pattern: string | RegExp): SkeletonSlotBounds[]
   invalidate?(): void
 }
 
@@ -33,6 +40,9 @@ interface ActiveSession {
   id: string
   anchorHost: PIXI.Container
   container: PIXI.Container
+  localHost: PIXI.Container
+  localContainer: PIXI.Container
+  character: PIXI.Container
   audio: HTMLAudioElement | null
   abort: AbortController
   cleanups: Set<() => void>
@@ -111,6 +121,23 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
     return textures
   }
 
+  function syncHosts(session: ActiveSession) {
+    const anchor = stage.getHeadGlobalAnchor()
+    if (anchor) {
+      session.anchorHost.position.set(anchor.x, anchor.y)
+    }
+    const scale = stage.getDesignScale()
+    if (scale) {
+      session.anchorHost.scale.set(scale)
+    }
+    const origin = session.character.toGlobal(new PIXI.Point(0, 0))
+    session.localHost.position.set(origin.x, origin.y)
+    session.localHost.scale.set(
+      session.character.scale.x,
+      session.character.scale.y
+    )
+  }
+
   function startLoop(session: ActiveSession) {
     let last = performance.now()
 
@@ -122,14 +149,7 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
       const delta = Math.min(Math.max((now - last) / 1000, 0), 0.05)
       last = now
 
-      const anchor = stage.getHeadGlobalAnchor()
-      if (anchor) {
-        session.anchorHost.position.set(anchor.x, anchor.y)
-      }
-      const scale = stage.getDesignScale()
-      if (scale) {
-        session.anchorHost.scale.set(scale)
-      }
+      syncHosts(session)
 
       for (const callback of Array.from(session.frameCallbacks)) {
         try {
@@ -194,10 +214,23 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
     }
     session.anchorHost.destroy({ children: false })
 
+    if (session.localContainer.parent) {
+      session.localContainer.parent.removeChild(session.localContainer)
+    }
+    session.localContainer.destroy({ children: true })
+
+    if (session.localHost.parent) {
+      session.localHost.parent.removeChild(session.localHost)
+    }
+    session.localHost.destroy({ children: false })
+
     stage.invalidate?.()
   }
 
-  async function play(emotion: PackageEmotion): Promise<boolean> {
+  async function play(
+    emotion: PackageEmotion,
+    options: { reloadScript?: boolean } = {}
+  ): Promise<boolean> {
     stop()
     error.value = ''
 
@@ -254,6 +287,15 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
     anchorHost.addChild(container)
     overlay.addChild(anchorHost)
 
+    const localHost = new PIXI.Container()
+    const localOrigin = character.toGlobal(new PIXI.Point(0, 0))
+    localHost.position.set(localOrigin.x, localOrigin.y)
+    localHost.scale.set(character.scale.x, character.scale.y)
+
+    const localContainer = new PIXI.Container()
+    localHost.addChild(localContainer)
+    overlay.addChild(localHost)
+
     const audio =
       emotion.soundExists && emotion.soundUrl
         ? new Audio(emotion.soundUrl)
@@ -267,6 +309,9 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
       id: emotion.id,
       anchorHost,
       container,
+      localHost,
+      localContainer,
+      character,
       audio,
       abort: new AbortController(),
       cleanups: new Set(),
@@ -314,6 +359,7 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
       apiVersion: EMOTION_SCRIPT_API_VERSION,
       id: emotion.id,
       container,
+      localContainer,
       character,
       textures,
       images: [...emotion.images],
@@ -326,6 +372,18 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
       ticker,
       audio: audioHandle,
       framePoint,
+      getLocalBounds() {
+        return stage.getCharacterFrame() ?? frame.clone()
+      },
+      getBone(name) {
+        return stage.getBone?.(name) ?? null
+      },
+      findBones(pattern) {
+        return stage.findBones?.(pattern) ?? []
+      },
+      findSlotBounds(pattern) {
+        return stage.findSlotBounds?.(pattern) ?? []
+      },
       onCleanup(cleanup) {
         if (typeof cleanup === 'function') {
           session.cleanups.add(cleanup)
@@ -339,7 +397,8 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
     try {
       const factory = await loadEmotionScript(
         emotion.scriptUrl,
-        emotion.exportName || emotion.id
+        emotion.exportName || emotion.id,
+        { reload: options.reloadScript === true }
       )
       if (session.finished) {
         return true

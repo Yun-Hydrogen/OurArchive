@@ -38,6 +38,9 @@ const {
   getDesignScale,
   getCharacterFrame,
   getHeadAnchor,
+  getBone,
+  findBones,
+  findSlotBounds,
   invalidate,
 } = useSkeletonStage(canvas, rendererMode);
 
@@ -49,6 +52,9 @@ const stageAccess: EmotionStageAccess = markRaw({
   getDesignScale,
   getCharacterFrame,
   getHeadAnchor,
+  getBone,
+  findBones,
+  findSlotBounds,
   invalidate,
 });
 
@@ -101,11 +107,14 @@ async function start() {
   }
 }
 
-async function playEmotion(emotion: PackageEmotion): Promise<boolean> {
+async function playEmotion(
+  emotion: PackageEmotion,
+  options: { reloadScript?: boolean } = {}
+): Promise<boolean> {
   if (status.value !== 'ready') {
     return false;
   }
-  return play(emotion);
+  return play(emotion, options);
 }
 
 function stopEmotion() {

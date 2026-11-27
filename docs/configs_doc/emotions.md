@@ -15,6 +15,7 @@
     │   ├── emoicon_balloon_n.png
     │   └── emoicon_heart.png
     └── scripts/
+        ├── _locator.js       # 语义定位辅助（多个表情共用，推荐）
         └── heart.js          # 一条表情一个脚本，按需拆分
 ```
 
@@ -82,24 +83,33 @@ emotions:
 
 ```js
 // scripts/heart.js —— 文件名与表情 id 一致，由 emotions.yml 的 script 绑定
+import { mountEmotion } from './_locator.js';
+
 export function heart(ctx) {
-  const { PIXI, container, textures, gsap, audio } = ctx;
+  const { PIXI, textures, gsap, audio } = ctx;
+
+  const balloonTexture = textures['emoicon_balloon_n.png'];
+  const heartTexture = textures['emoicon_heart.png'];
+  if (!balloonTexture || !heartTexture) return;
+
+  // 语义定位：默认挂在头顶，尺度按头部（光环/眼睛/面部插槽）换算
+  const { container } = mountEmotion(ctx);
 
   // 气泡宽 = 0.38 × 540 设计像素，任何角色上比例一致
-  const balloonScale = (0.38 * 540) / textures['emoicon_balloon_n.png'].width;
-  const balloonWidth = textures['emoicon_balloon_n.png'].width * balloonScale;
-  const balloonHeight = textures['emoicon_balloon_n.png'].height * balloonScale;
+  const balloonScale = (0.38 * 540) / balloonTexture.width;
+  const balloonWidth = balloonTexture.width * balloonScale;
+  const balloonHeight = balloonTexture.height * balloonScale;
 
   // 容器原点就是头顶锚点：用「气泡宽」为单位定位到角色左上方
-  const balloon = new PIXI.Sprite(textures['emoicon_balloon_n.png']);
+  const balloon = new PIXI.Sprite(balloonTexture);
   balloon.anchor.set(1, 1);
   balloon.position.set(balloonWidth * -0.7, balloonWidth * 0.35);
   balloon.scale.set(balloonScale);
   container.addChild(balloon);
 
   // 爱心落在气泡主体中心（0.48 / 0.5 是气泡贴图里的相对位置）
-  const heartScale = (0.4 * balloonWidth) / textures['emoicon_heart.png'].width;
-  const heart = new PIXI.Sprite(textures['emoicon_heart.png']);
+  const heartScale = (0.4 * balloonWidth) / heartTexture.width;
+  const heart = new PIXI.Sprite(heartTexture);
   heart.anchor.set(0.5);
   heart.position.set(
     balloon.x - balloonWidth * 0.52,
@@ -142,8 +152,13 @@ export function heart(ctx) {
 | `apiVersion` | 当前为 `1`；破坏性改动会递增 |
 | `id` | 表情 id |
 | `container` | 已挂到头顶锚点的 Pixi 容器，坐标原点即锚点，内部按 540×1012 设计像素换算 |
+| `localContainer` | 与角色本地坐标系 1:1 对齐的覆盖层容器（始终位于角色之上，跟随画布平移与缩放），适合脚本自行按骨骼/插槽语义定位 |
 | `character` | 角色根容器（Spine 实例或 DragonBones display） |
 | `framePoint(nx, ny)` | 把角色包围盒的 0–1 比例坐标换算成容器内设计坐标 |
+| `getLocalBounds()` | 返回角色在自身本地坐标系下的包围盒 `{ x, y, width, height }` |
+| `getBone(name)` | 按名称精确查询骨骼在角色本地坐标系下的位置、缩放与角度 |
+| `findBones(pattern)` | 按名称或正则查询匹配的骨骼列表（角色本地坐标） |
+| `findSlotBounds(pattern)` | 按名称或正则查询当前激活插槽在角色本地坐标系下的包围盒列表 |
 | `textures` | 预载贴图，键为文件名（如 `heart.png`）与完整 URL |
 | `images` | 图片 URL 数组 |
 | `designUnit` | 1 设计像素对应的舞台全局像素，一般不需要手动换算 |
@@ -157,8 +172,10 @@ export function heart(ctx) {
 
 ### 坐标
 
-- `container` 的原点就是角色**头顶锚点**（Spine 优先 `Head` / `head`，没有时退化到 `halo` / `Halo`），因此 `(0, 0)` 表示头部中心。
-- 容器内部使用 **540 × 1012 设计像素**：`frameUnit = 角色包围盒宽 / 540`，所以 1 个设计像素在不同角色上的视觉大小一致。
+- `container` 的原点来自宿主的兜底锚点（Spine 优先 `Head` / `head`，其次 `halo` / `Halo`，都没有时用角色包围盒估算），
+  内部按 **540 × 1012 设计像素**换算。它只用于兼容旧脚本，**不建议新脚本直接依赖**：
+  部分骨骼的 `Head` 是颈部枢轴，且设计尺度的旧实现会随角色整体包围盒（翅膀 / 武器 / 长外套）变化。
+- 新脚本请使用 `mountEmotion(ctx)`（见下一节）取得按语义定位、按头部尺度缩放的容器。
 - 贴图尺寸一律按设计框换算，不要写死缩放：
 
 ```js
@@ -174,8 +191,46 @@ heart.position.set(
 );
 ```
 
-- 需要按角色整体布局定位时，可用 `ctx.framePoint(nx, ny)` 把角色包围盒的 0–1 比例换算成容器坐标。
-- 角色平移、缩放时，宿主会让表情容器跟随；脚本不需要处理舞台缩放。
+- 角色平移、缩放时，宿主会让 `container` 与 `localContainer` 同步跟随；脚本不需要处理舞台缩放。
+
+### 语义定位（推荐，本资源包的 `_locator.js`）
+
+宿主**不内置任何具体游戏的骨骼命名规则**，只提供引擎无关的原语：
+`ctx.localContainer`（与角色本地坐标系 1:1 对齐、始终位于角色之上的覆盖层）、
+`ctx.getLocalBounds()`、`ctx.getBone()`、`ctx.findBones()`、`ctx.findSlotBounds()`。
+
+本资源包用 `scripts/_locator.js` 在这组原语上实现「语义优先 → 兼容兜底」：
+
+```js
+import { mountEmotion } from './_locator.js';
+
+export function twinkle(ctx) {
+  const { container } = mountEmotion(ctx);          // 默认 anchor: 'headTop'
+  const { container: mouthHost } = mountEmotion(ctx, { anchor: 'mouth' });
+  // …
+}
+```
+
+- 可用锚点：`headTop`（默认）、`halo`、`faceCenter`、`leftEye`、`rightEye`、`mouth`、`leftCheek`、`rightCheek`。
+- 解析顺序（每一级都先看语义骨骼 / 插槽，再看几何兜底）：
+  1. 约定专用骨：`oa_head_top` / `emotion_head` / `emotion_anchor` / `head_top`、`oa_eye_l`、`oa_mouth` 等；
+  2. 部位骨骼或插槽：`L_Eye*` / `R_Eye*` / `Mouth*` / `Mouse*`；
+  3. 面部插槽包围盒（`00` / `01_Normal` / `default` / `face*`），按比例推算眼、嘴、脸颊与头顶；
+  4. 光环骨骼 / 插槽（`halo*`、`Halo_root`、`halo_normal`…）；
+  5. 最后的角色包围盒兜底。
+- 尺度 `unit`（1 设计像素对应的角色本地单位）同样按 头部优先 的顺序推导：专用骨缩放 → 双眼间距 → 光环高度 → 面部高度 → 面宽 → 包围盒钳位，
+  因此**大翅膀 / 长外套 / 武器不再把表情整体放大**。
+- `mountEmotion` 会每 50 ms 重新解析一次锚点并跟随骨骼动画；`anchor` 可在单个表情里指定，
+  例如流泪挂 `leftEye` / `rightEye`、叹气挂 `mouth`、脸红挂 `leftCheek` / `rightCheek`。
+- 自定义骨骼（含 DragonBones）只要在头顶放一根 `oa_head_top` 骨、在脸部位放 `oa_eye_l` / `oa_mouth`，
+  就能跳过所有几何推断，得到 100% 精准的定位。
+
+> 注意：`renderer` 只给入口脚本 URL 加 `?v=<mtime>`。脚本内部 `import './_locator.js'` 的 URL
+> 不带版本号，修改 `_locator.js` 后浏览器的模块表会继续命中旧模块。
+>
+> **调试时不刷新页面也能生效**：表情预览页的每个表情都有「重载 JS」按钮，它会把脚本源码重新
+> fetch、把其中的相对 `import` 改写成带 `?v=<时间戳>` 的绝对 URL，再以 Blob 模块导入，
+> 因此父脚本与 `_locator.js` 等子模块会一起失效并重播（见 [NeedNotice 条目 71](../../agents/NeedNotice.md)）。
 
 ### 关于 BA-Story 的「固定盒」
 
@@ -188,9 +243,13 @@ offsetY = (startPositionOffset.y - 1.2) * 1012
 ```
 
 `0.8 / 1.2` 是 BA Spine 资源导出原点在设计框里的位置；图片缩放按 `scale * 540 / image.width`。
+注意在 BA-Story 里 **540 设计像素 = 540 Spine 本地单位**（容器 `scale = 1` 直接挂在 `spine` 下），
+所以它的偏移量是一组写死的 Spine 本地坐标——只对 BA 官方固定比例的立绘成立，换成
+DragonBones 或自定义比例的骨骼就会整体飞掉。
 
-我们保留了相同的「设计像素」尺度与图片缩放公式，但表情容器挂在**头顶锚点**上，
-而不是骨骼原点，所以位置用「相对头顶的偏移」表达更直观，也不需要知道骨骼原点在哪。
+我们保留了相同的「设计像素」尺度与图片缩放公式，但把**锚点与尺度交给资源包脚本按语义推导**：
+容器挂在角色之上、按 `unit` 换算到角色本地坐标系，因此既不需要知道骨骼原点在哪，
+也不会被翅膀 / 武器 / 颈部枢轴骨带偏。
 
 ---
 

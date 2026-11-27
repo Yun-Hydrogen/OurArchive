@@ -28,7 +28,7 @@
 | 八、立绘骨骼预览（Spine） | 42 – 51 |
 | 九、页面动画 / 构建 / 布局 | 52 – 56 |
 | 十、Spine 运行时与底层渲染 | 60 – 61 |
-| 十一、双骨骼舞台与表情 JS 插件 | 62 – 67 |
+| 十一、双骨骼舞台与表情 JS 插件 | 62 – 67, 71 |
 
 ---
 
@@ -664,6 +664,7 @@
 - **原理**：前端用动态 `import()` 加载脚本，浏览器的模块表按**完整 URL** 缓存，HTTP 的 `Cache-Control: no-cache` 也拦不住模块级缓存。URL 不变就永远命中旧模块。
 - **效果**：保存脚本后刷新页面即生效，不需要硬刷新或清缓存。
 - **备注**：改脚本后仍需刷新页面；资源包热更新（不刷新）不会重新执行已加载的模块。
+- **补充（脚本内 `import` 子模块时）**：浏览器按**完整 URL** 缓存模块，所以 `heart.js` 里 `import { mountEmotion } from './_locator.js'` 的子模块不会因为 `heart.js` 的 `?v=` 变化而失效。表情预览页的每个表情提供了「重载 JS」按钮：它会把脚本源码重新 fetch，把其中的相对 `import` 改写成带 `?v=<时间戳>` 的绝对 URL，再以 Blob 模块导入，因此父脚本与 `_locator.js` 等子模块会一起失效，不需要刷新页面。见条目 71。
 
 ---
 
@@ -675,6 +676,28 @@
 - **原理**：表情的表现完全属于资源包内容，宿主内置一套动画等于维护两套真源；一个表情想动就得有脚本，责任边界清晰。
 - **效果**：表情列表的正确性一目了然——「无脚本」就是没做完。
 - **备注**：`duration` 仍保留，用于脚本没返回 Promise 时决定自动清理时机，不要一起删掉。
+
+---
+
+## 70 · 表情语义定位放资源包脚本，宿主只提供 `localContainer` 与骨骼/插槽查询原语
+
+- **位置**：`modules/SkeletonRender/spineRenderer.ts`、`modules/SkeletonRender/dragonBonesRenderer.ts`、`modules/EmotionRender/useEmotionPlayer.ts`、`modules/EmotionRender/emotionScript.ts`
+- **表现**：仅靠宿主 `getHeadAnchor()`（`Head` → `Halo` → `bounds`）与 `bounds.height / 1012` 缩放时，阿罗娜（`Head` 骨在颈部枢轴 `-780`）、普拉娜（骨骼名带后缀走 `bounds` 兜底）以及带大翅膀/长外套的骨骼会出现表情掉到胸口、横向偏移或整体放大畸变。
+- **解决方案**：宿主保持引擎无关，在 `EmotionScriptContext` 新增与角色本地坐标系 1:1 对齐的 `localContainer` 以及 `getLocalBounds()` / `getBone()` / `findBones()` / `findSlotBounds()` 原语；具体语义定位（头顶、光环、眼睛、嘴巴、脸颊）与兼容兜底由资源包脚本（如 `_locator.js`）自行完成。
+- **原理**：不同资源包（BA Spine、DragonBones 自定义骨骼等）的骨骼/插槽命名与比例约定各不相同，把语义规则留在资源包内既能避免宿主耦合特定游戏资产，又能让脚本在角色本地坐标系下自由挂载到头顶、眼、嘴等任意部位。
+- **效果**：阿罗娜、普拉娜、大包围盒角色与自定义骨骼都能由资源包脚本精准定位，同时旧版 `ctx.container` 保持向后兼容。
+- **备注**：`findSlotBounds()` 在 Spine 下通过 `RegionAttachment` / `MeshAttachment` 的 `computeWorldVertices` 计算角色本地包围盒，在 DragonBones 下通过 `display.localTransform` 变换 `getLocalBounds()` 得到。
+
+---
+
+## 71 · 「重载 JS」按钮必须改写子模块说明符，只换父脚本 URL 没用
+
+- **位置**：`modules/EmotionRender/emotionScript.ts`、`modules/EmotionRender/useEmotionPlayer.ts`、`modules/EmotionRender/OAEmotionStage.vue`、`views/package/OAPackageEmotions.vue`
+- **表现**：表情脚本拆出 `_locator.js` 后，改了 `_locator.js` 再点「重载」，位置/尺度完全没变；或者只改了父脚本 `heart.js` 也偶发不生效。
+- **解决方案**：`loadEmotionScript(url, exportName, { reload: true })` 走「fetch 源码 → 正则改写相对 `import` 为带 `?v=<时间戳>` 的绝对 URL → Blob 模块导入」的路径；`?v` 用 `Date.now()` 逐次递增。预览页每个表情卡新增「重载 JS」按钮，走同一条路径并立即重播。
+- **原理**：浏览器 ES Module 表按**完整 URL** 建键。父脚本 URL 变化只会重新加载父模块；它内部的 `import './_locator.js'` 解析出的仍是旧 URL，直接命中缓存。只有把说明符本身改成新 URL，子模块才会重新求值。
+- **效果**：改任意 .js（含 `_locator.js` 等共用子模块）后点「重载 JS」即可看到新行为，无需刷新页面。
+- **备注**：Blob URL 延迟 10 秒回收，避免脚本内部再发起动态 `import` 时丢失 base URL；改写失败（如使用 import maps / 裸说明符）会退回「父脚本加 `?reload=`」，此时子模块仍需刷新页面。生产环境非 `reload` 路径不变，仍走普通 `import()`。
 
 ---
 ## 维护约定

@@ -46,6 +46,27 @@ export interface SkeletonVariant {
   label: string;
 }
 
+/** 骨骼在角色本地坐标系下的实时变换信息 */
+export interface SkeletonBoneInfo {
+  name: string;
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  /** 角度（度） */
+  rotation: number;
+}
+
+/** 激活插槽在角色本地坐标系下的包围盒 */
+export interface SkeletonSlotBounds {
+  name: string;
+  attachment: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface SkeletonRenderer {
   readonly kind: SkeletonKind;
 
@@ -70,6 +91,15 @@ export interface SkeletonRenderer {
 
   /** 头顶锚点（角色根容器本地坐标） */
   getHeadAnchor(): { x: number; y: number };
+
+  /** 按名称精确查找骨骼（角色本地坐标） */
+  getBone(name: string): SkeletonBoneInfo | null;
+
+  /** 按名称或正则查找匹配的骨骼列表（角色本地坐标） */
+  findBones(pattern: string | RegExp): SkeletonBoneInfo[];
+
+  /** 按名称或正则查找当前激活插槽的包围盒列表（角色本地坐标） */
+  findSlotBounds(pattern: string | RegExp): SkeletonSlotBounds[];
 
   destroy(): void;
 }

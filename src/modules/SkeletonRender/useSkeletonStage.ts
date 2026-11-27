@@ -12,9 +12,11 @@ import { createStageBackend, type StageBackend, type StageBackendKind } from './
 import { SpineRenderer } from './spineRenderer';
 import { DragonBonesRenderer } from './dragonBonesRenderer';
 import type {
+  SkeletonBoneInfo,
   SkeletonInfo,
   SkeletonKind,
   SkeletonRenderer,
+  SkeletonSlotBounds,
   SkeletonSource,
   SkeletonVariant,
 } from './skeletonTypes';
@@ -352,6 +354,21 @@ export function useSkeletonStage(
     return renderer ? renderer.getBounds() : null;
   }
 
+  /** 按名称精确查找骨骼（角色本地坐标） */
+  function getBone(name: string): SkeletonBoneInfo | null {
+    return renderer?.getBone(name) ?? null;
+  }
+
+  /** 按名称或正则查找骨骼列表（角色本地坐标） */
+  function findBones(pattern: string | RegExp): SkeletonBoneInfo[] {
+    return renderer?.findBones(pattern) ?? [];
+  }
+
+  /** 按名称或正则查找当前激活插槽的包围盒（角色本地坐标） */
+  function findSlotBounds(pattern: string | RegExp): SkeletonSlotBounds[] {
+    return renderer?.findSlotBounds(pattern) ?? [];
+  }
+
   /** 外部（如表情容器）改动舞台内容后请求重绘 */
   function invalidate() {
     needsRedraw = true;
@@ -396,6 +413,9 @@ export function useSkeletonStage(
     getHeadGlobalAnchor,
     getDesignScale,
     getCharacterFrame,
+    getBone,
+    findBones,
+    findSlotBounds,
     invalidate,
   };
 }
