@@ -14,7 +14,31 @@ import {
   type EmotionAudioHandle,
   type EmotionScriptContext,
   type EmotionTicker,
+  type MountAtHandle,
+  type MountAtOptions,
 } from './emotionScript'
+import { ANCHOR_NAMES } from '@/modules/SkeletonRender/boneBindings'
+
+/** 跟随骨骼动画时重新解析锚点的间隔（毫秒） */
+const ANCHOR_REFRESH_INTERVAL = 50
+
+/** 语义部位名列表，直接透传给脚本 */
+const ANCHOR_NAME_LIST: readonly string[] = ANCHOR_NAMES
+
+/**
+ * 宿主解析出的语义锚点（角色本地坐标 + 尺度）。
+ * 与 `SkeletonRender/boneLocator.ts` 的 `EmotionAnchor` 同构，这里重复声明是为了
+ * 避免 EmotionRender 反向依赖 SkeletonRender 的实现文件。
+ */
+export interface ResolveAnchorResult {
+  /** `offset` 表示未适配骨架，坐标只是占位，需要调用方自己微调 */
+  source: 'bone' | 'slot' | 'offset'
+  name?: string
+  x: number
+  y: number
+  unit: number
+  preset?: string
+}
 
 /** 表情播放所需的舞台能力，`useSkeletonStage` 的返回值直接满足 */
 export interface EmotionStageAccess {
@@ -33,6 +57,8 @@ export interface EmotionStageAccess {
   getBone?(name: string): SkeletonBoneInfo | null
   findBones?(pattern: string | RegExp): SkeletonBoneInfo[]
   findSlotBounds?(pattern: string | RegExp): SkeletonSlotBounds[]
+  /** 语义锚点解析（宿主侧骨骼预处理，见 `SkeletonRender/boneLocator.ts`） */
+  resolveAnchor?(anchor: string, preset?: string): ResolveAnchorResult | null
   invalidate?(): void
 }
 
@@ -65,25 +91,35 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve()
-      return
-    }
+/**
+ * 等脚本自己播完。
+ * `emotions.yml` 不再声明时长，节奏完全由脚本的时间轴决定；
+ * 停止 / 切换表情时会 abort，这时不必等时间轴自然结束。
+ */
+async function whenSettled(
+  value: PromiseLike<unknown>,
+  signal: AbortSignal
+): Promise<void> {
+  if (signal.aborted) {
+    return
+  }
 
-    const timer = setTimeout(() => {
+  let onAbort: (() => void) | null = null
+
+  try {
+    await Promise.race([
+      Promise.resolve(value).catch(() => undefined),
+      new Promise<void>((resolve) => {
+        const handler = () => resolve()
+        onAbort = handler
+        signal.addEventListener('abort', handler, { once: true })
+      }),
+    ])
+  } finally {
+    if (onAbort) {
       signal.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-
-    function onAbort() {
-      clearTimeout(timer)
-      resolve()
     }
-
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
+  }
 }
 
 /**
@@ -124,9 +160,9 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
   }
 
   function syncHosts(session: ActiveSession) {
-    const anchor = stage.getHeadGlobalAnchor()
-    if (anchor) {
-      session.anchorHost.position.set(anchor.x, anchor.y)
+    const headGlobal = stage.getHeadGlobalAnchor()
+    if (headGlobal) {
+      session.anchorHost.position.set(headGlobal.x, headGlobal.y)
     }
     const scale = stage.getDesignScale()
     if (scale) {
@@ -229,6 +265,114 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
     stage.invalidate?.()
   }
 
+  /** 宿主解析 + 挂载：把脚本容器摆到语义锚点上 */
+  function createMountAt(
+    session: ActiveSession,
+    anchorNames: string | readonly string[],
+    options: MountAtOptions
+  ): MountAtHandle | null {
+    if (!stage.resolveAnchor) {
+      return null
+    }
+
+    // 统一成数组：从高到低依次尝试，第一个能绑上的胜出
+    const candidates: readonly string[] =
+      typeof anchorNames === 'string' ? [anchorNames] : anchorNames
+    if (candidates.length === 0) {
+      return null
+    }
+
+    const host = new PIXI.Container()
+    const inner = new PIXI.Container()
+    host.addChild(inner)
+    session.localContainer.addChild(host)
+
+    const scaleFactor = options.scale && options.scale > 0 ? options.scale : 1
+    const offsetX = options.offsetX ?? 0
+    const offsetY = options.offsetY ?? 0
+    const follow = options.follow !== false
+
+    let resolved: ResolveAnchorResult | null = null
+    let unit = 1
+    let timer: ReturnType<typeof setInterval> | null = null
+    let disposed = false
+
+    /** 按优先级找到第一个「真绑上」的部位；全都只有默认位置时取第一个 */
+    function pick() {
+      let fallback: ResolveAnchorResult | null = null
+
+      for (const name of candidates) {
+        const hit = stage.resolveAnchor?.(name, options.preset) ?? null
+        if (!hit) {
+          continue
+        }
+        if (hit.source !== 'offset') {
+          return hit
+        }
+        if (!fallback) {
+          fallback = hit
+        }
+      }
+
+      return fallback
+    }
+
+    function apply() {
+      const next = pick()
+      if (!next) {
+        return
+      }
+
+      resolved = next
+      unit = Math.max(next.unit * scaleFactor, 0.0001)
+
+      host.position.set(next.x, next.y)
+      host.scale.set(unit)
+      inner.position.set(offsetX, offsetY)
+      stage.invalidate?.()
+    }
+
+    apply()
+
+    if (follow) {
+      timer = setInterval(() => {
+        if (!disposed) {
+          apply()
+        }
+      }, ANCHOR_REFRESH_INTERVAL)
+    }
+
+    function dispose() {
+      if (disposed) {
+        return
+      }
+      disposed = true
+      if (timer) {
+        clearInterval(timer)
+        timer = null
+      }
+      if (host.parent) {
+        host.parent.removeChild(host)
+      }
+      host.destroy({ children: true })
+      stage.invalidate?.()
+    }
+
+    session.cleanups.add(dispose)
+
+    return {
+      container: inner,
+      get unit() {
+        return unit
+      },
+      get anchor() {
+        return resolved
+      },
+      refresh: apply,
+      dispose,
+    }
+  }
+
   async function play(
     emotion: PackageEmotion,
     options: { reloadScript?: boolean } = {}
@@ -248,11 +392,11 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
 
     const character = stage.getMountRoot()
     const overlay = stage.getOverlayRoot()
-    const anchor = stage.getHeadGlobalAnchor()
+    const anchorPoint = stage.getHeadGlobalAnchor()
     const scale = stage.getDesignScale()
     const frame = stage.getCharacterFrame()
     const head = stage.getHeadAnchor()
-    if (!character || !overlay || !anchor || !scale || !frame || !head) {
+    if (!character || !overlay || !anchorPoint || !scale || !frame || !head) {
       error.value = '舞台尚未就绪，暂时无法播放表情'
       return false
     }
@@ -282,7 +426,7 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
     }
 
     const anchorHost = new PIXI.Container()
-    anchorHost.position.set(anchor.x, anchor.y)
+    anchorHost.position.set(anchorPoint.x, anchorPoint.y)
     anchorHost.scale.set(scale)
 
     const container = new PIXI.Container()
@@ -366,7 +510,6 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
       textures,
       images: [...emotion.images],
       designUnit: scale,
-      duration: emotion.duration,
       loop: emotion.loop,
       signal: session.abort.signal,
       PIXI,
@@ -385,6 +528,14 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
       },
       findSlotBounds(pattern) {
         return stage.findSlotBounds?.(pattern) ?? []
+      },
+      mountAt: (anchorName, mountOptions = {}) =>
+        createMountAt(session, anchorName, mountOptions),
+      anchorNames: ANCHOR_NAME_LIST,
+      stop() {
+        if (!session.finished) {
+          stop()
+        }
       },
       onCleanup(cleanup) {
         if (typeof cleanup === 'function') {
@@ -407,21 +558,30 @@ export function useEmotionPlayer(stage: EmotionStageAccess) {
       }
 
       const result = factory(context)
-      if (result && typeof (result as Promise<unknown>).then === 'function') {
-        await result
-        if (!session.finished && !emotion.loop) {
-          stop()
-        }
-      } else {
-        if (typeof result === 'function') {
-          session.cleanups.add(result)
-        }
-        if (!emotion.loop && emotion.duration > 0) {
-          await sleep(emotion.duration * 1000 + 150, session.abort.signal)
-          if (!session.finished) {
-            stop()
+
+      if (typeof result === 'function') {
+        // 清理函数：结束时机由脚本自己用 ctx.stop() 决定
+        session.cleanups.add(result)
+        return true
+      }
+
+      if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+        // 脚本交回了时间轴 / Promise。后台等它播完再收尾，
+        // 不阻塞调用方——`play()` 返回 true 表示「已开始播放」。
+        void whenSettled(result as PromiseLike<unknown>, session.abort.signal).then(
+          () => {
+            if (!emotion.loop && active === session && !session.finished) {
+              stop()
+            }
           }
-        }
+        )
+        return true
+      }
+
+      if (!emotion.loop) {
+        // 既没交时间轴也没交清理函数：宿主无从得知何时结束。
+        // `emotions.yml` 不再声明 duration，所以明确报错而不是静默靠兜底时长。
+        error.value = '表情脚本没有返回时间轴或清理函数，无法判断播放何时结束'
       }
     } catch (err) {
       if (!session.finished) {

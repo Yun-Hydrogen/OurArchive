@@ -41,6 +41,7 @@ const {
   getBone,
   findBones,
   findSlotBounds,
+  resolveAnchor,
   invalidate,
 } = useSkeletonStage(canvas, rendererMode);
 
@@ -55,6 +56,7 @@ const stageAccess: EmotionStageAccess = markRaw({
   getBone,
   findBones,
   findSlotBounds,
+  resolveAnchor,
   invalidate,
 });
 

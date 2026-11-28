@@ -58,9 +58,10 @@ watch(
 <template>
   <rizui_dialog
     :show="visible"
+    class="oa-settings-dialog"
     title="设置"
     icon="fa-solid fa-gear"
-    width="540px"
+    width="min(560px, 90vw)"
     :mask-close="true"
     :closable="true"
     @update:show="emit('update:visible', $event)"
@@ -132,12 +133,39 @@ watch(
 </template>
 
 <style scoped>
+/*
+ * 弹窗本体由 rizui_dialog 渲染并 teleport 到 body，落在组件作用域之外，
+ * 只能用类名做全局约束：整体高度不超过视口，内容超出时由 .cdlg-body 内部滚动，
+ * 标题与底部按钮永远留在可见区域。
+ */
+:global(.oa-settings-dialog) {
+  max-height: calc(100vh - 96px);
+  /* 移动端地址栏收起/展开时用动态视口高度，避免底部按钮被顶出屏幕 */
+  max-height: calc(100dvh - 96px);
+}
+
+:global(.oa-settings-dialog .cdlg-header),
+:global(.oa-settings-dialog .cdlg-footer) {
+  flex: 0 0 auto;
+}
+
+:global(.oa-settings-dialog .cdlg-body) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
 .oa-settings__content {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
-  padding: 4px 0;
+  padding: 4px 0 2px;
+}
+
+/* rizui_card 自带 margin-bottom，与外层 gap 叠加会显得空，这里交给 gap 统一控制 */
+.oa-settings__content :deep(.ct-card) {
+  margin-bottom: 0;
 }
 
 .oa-settings__footer {

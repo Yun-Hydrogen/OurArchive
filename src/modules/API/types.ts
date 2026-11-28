@@ -138,9 +138,7 @@ export interface PackageEmotion {
   soundUrl: string;
   /** 音效文件是否真的存在 */
   soundExists: boolean;
-  /** 总时长（秒）；0 表示未声明 */
-  duration: number;
-  /** 是否循环播放 */
+  /** 是否循环播放（`loop: true` 时宿主不因脚本播完而自动停止） */
   loop: boolean;
   /** 脚本入口 URL；无脚本时为空串 */
   scriptUrl: string;

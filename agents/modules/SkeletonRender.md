@@ -74,7 +74,11 @@ destroy(): void
 - 从 `SkeletonRuntimeProvider` 动态加载 `spine-pixi-v7`。
 - `createImageBitmap(..., { premultiplyAlpha: 'premultiply' })` + `PIXI.ALPHA_MODES.PMA`，避免 BA 图集透明区发黑。
 - BA 纯数字动画（`00`–`99`）通过 `AttachmentTimeline` 覆盖 slot，作为差分。
-- `setAnimation(0, name, true)` 播放动作；舞台负责 `update(dt)`。
+- `setAnimation(0, name, true)` 播放动作；舞台每帧只负责把 `dt` 转交给渲染器。
+- 渲染器内部**必须**用运行时的一步式 `Spine.update(dt)`（= `state.update` → `state.apply` → `skeleton.update` → `updateWorldTransform`）。
+  手写 `state.update()` + `updateWorldTransform()` 会漏掉 `state.apply()`，时间轴推进但姿态从不写回骨骼，表现是「动画在跑，画面一帧不动」。
+- 实例构造时传 `autoUpdate: false`，动画时间只由舞台的单 RAF 循环推进；`setAction()` 末尾补一次 `instance.update(0)`，
+  让「静态」分支与新动作立即落到世界变换（静态模式不会再被循环驱动）。
 - 头顶锚点优先找 `Head` / `head` 骨骼，其次 `halo` / `Halo`，最后用包围盒顶部中心（表情已不再使用，留作其他用途）。
 - 表情定位走 `framePoint(nx, ny)`（相对角色包围盒的 0–1 比例），
   贴图尺寸按 540 设计框换算（`0.45 * 540 / texture.width`），不要写死像素缩放。
@@ -92,4 +96,5 @@ destroy(): void
 
 - Pixi 对象不能被 Vue `readonly` / `deepReadonly` 包住；用 `shallowRef` / `markRaw` / 普通变量。
 - 覆盖层必须在每次加载后重新 `addChild` 到 `app.stage` 末尾，否则新角色会盖住表情。
+- 驱动 Spine 动画不要手搓 `state.update()` + `updateWorldTransform()`，必须走 `Spine.update(dt)`，否则缺 `state.apply()`，动画不动（见 [NeedNotice](../NeedNotice.md) 条目 58）。
 - DragonBones Pixi 7 必须用 `pixi-dragonbones-runtime@7.x`，不要装 8.x。

@@ -34,6 +34,8 @@
 ### `spineTypes.ts`（最小接口声明）
 
 1. 包含结构：
-   - 场景图与挂载：`SpineInstance`（继承自 `PIXI.Container`，持有 `skeleton` 与 `state`）。
+   - 场景图与挂载：`SpineInstance`（继承自 `PIXI.Container`，持有 `skeleton` 与 `state`、`autoUpdate`、`update(delta)`）。
+     `update(delta)` 是运行时的一步式更新（`state.update` → `state.apply` → `skeleton.update` → `updateWorldTransform`），
+     `autoUpdate: false` 时由外部逐帧驱动；不要绕过它自己拼 `state.update()` + `updateWorldTransform()`（见 [NeedNotice](../NeedNotice.md) 条目 58）。
    - 核心契约：`SpinePixiRuntime`（提供 `Spine`、`SpineTexture`、`SpineDebugRenderer`、`TextureAtlas`、`AtlasAttachmentLoader`、`SkeletonJson`、`SkeletonBinary`、`Skeleton`、`AnimationStateData`、`AnimationState`、`Physics`、`AttachmentTimeline`）。
    - 骨骼与动画：`SpineSkeleton`、`SpineSkeletonData`、`SpineSlot`、`SpineSkin`、`SpineAnimation`、`SpineBounds`。

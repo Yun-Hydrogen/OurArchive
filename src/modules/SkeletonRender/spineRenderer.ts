@@ -229,7 +229,9 @@ export class SpineRenderer implements SkeletonRenderer {
     }
 
     this.skeletonData = parsedData;
-    const instance = new runtime.Spine({ skeletonData: parsedData });
+    // 由舞台的单 RAF 循环统一驱动，构造时就关掉自动更新，
+    // 否则实例会先挂到 Ticker.shared 上一帧，再被 setAction 摘掉。
+    const instance = new runtime.Spine({ skeletonData: parsedData, autoUpdate: false });
     this.instance = instance;
     app.stage.addChild(instance);
 
@@ -247,12 +249,12 @@ export class SpineRenderer implements SkeletonRenderer {
 
   update(deltaSeconds: number): void {
     const instance = this.instance;
-    const state = this.state;
-    if (!instance || !state || !this.activeAction) {
+    if (!instance || !this.activeAction) {
       return;
     }
-    state.update(deltaSeconds);
-    instance.skeleton.updateWorldTransform(this.runtime?.Physics?.update);
+    // 用运行时的一步式更新：state.update → state.apply → skeleton.update → updateWorldTransform。
+    // 只调 state.update 会推进时间轴却从不写回骨骼，画面会永远停在第一帧。
+    instance.update(deltaSeconds);
   }
 
   setAction(name: string): void {
@@ -265,17 +267,19 @@ export class SpineRenderer implements SkeletonRenderer {
     state.clearTracks();
     if (name) {
       state.setAnimation(0, name, true);
-      instance.autoUpdate = false;
     } else {
-      instance.autoUpdate = false;
       instance.skeleton.setToSetupPose();
       this.applyVariantLayers();
     }
+    // 立即落一帧：静态模式不会再被循环驱动，必须在这里把姿态算成世界变换
+    instance.update(0);
   }
 
   setVariant(name: string): void {
     this.activeVariant = name;
     this.applyVariantLayers();
+    // 静态模式下循环不会驱动，换装后要立刻算一帧，否则包围盒与画面可能停在旧姿态
+    this.instance?.update(0);
   }
 
   setDebug(enabled: boolean): void {
@@ -378,11 +382,15 @@ export class SpineRenderer implements SkeletonRenderer {
       if (!matchesPattern(slotName, pattern)) {
         continue;
       }
-      if (slot.color && slot.color.a <= 0) {
-        continue;
-      }
       const attachment = slot.getAttachment?.() ?? slot.attachment ?? null;
       if (!attachment) {
+        continue;
+      }
+
+      // 表情插槽默认常常是隐藏的（只显示当前那一张表情），
+      // 但它们的几何位置依然有效，是定位「脸」的唯一依据。
+      // 所以这里不做可见性过滤，只跳过 alpha 完全为 0 的插槽。
+      if ((slot.color?.a ?? 1) <= 0) {
         continue;
       }
 

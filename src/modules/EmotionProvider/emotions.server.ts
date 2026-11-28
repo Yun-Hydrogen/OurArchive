@@ -32,11 +32,6 @@ function asStringArray(value: unknown): string[] {
   return value.map((item) => asText(item)).filter(Boolean);
 }
 
-function asNumber(value: unknown, fallback: number): number {
-  const parsed = typeof value === 'number' ? value : Number(asText(value));
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
-}
-
 function asBoolean(value: unknown, fallback: boolean): boolean {
   if (typeof value === 'boolean') {
     return value;
@@ -154,7 +149,6 @@ export function readPackageEmotions(
           (imageCandidates.length > 0 && allImagesExist)),
       soundUrl,
       soundExists,
-      duration: asNumber(record.duration, 0),
       loop: asBoolean(record.loop, false),
       scriptUrl,
       hasScript: Boolean(scriptUrl),

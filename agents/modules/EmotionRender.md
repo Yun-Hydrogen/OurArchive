@@ -1,4 +1,4 @@
-# EmotionRender — 表情脚本宿主与舞台预览
+﻿# EmotionRender — 表情脚本宿主与舞台预览
 
 > 源码：`src/modules/EmotionRender/`
 
@@ -6,13 +6,20 @@
 
 | 文件 | 作用 |
 | --- | --- |
-| `emotionScript.ts` | 动态 `import()` 资源包脚本、导出解析、Context 类型 |
-| `useEmotionPlayer.ts` | 预载贴图、挂载覆盖层、播放 / 停止、清理 |
-| `OAEmotionStage.vue` | 独立表情舞台：按 `packageId` / `skeletonId` 装配骨骼，暴露 `playEmotion()` / `stopEmotion()` |
+| `emotionScript.ts` | 动态 `import()` 资源包脚本、导出解析、Context 类型；`reload` 时改写相对 specifier |
+| `useEmotionPlayer.ts` | 预载贴图、挂载 `container` / `localContainer` 双容器、播放 / 停止、清理 |
+| `OAEmotionStage.vue` | 独立表情舞台：按 `packageId` / `skeletonId` 装配骨骼，暴露 `playEmotion(emotion, { reloadScript })` / `stopEmotion()` |
+
+> 语义定位（骨绑定预设 → 命中即精确，未命中的部位给宿主默认位置）位于**骨骼模块**内：
+> `SkeletonRender/boneBindings.ts`（预设）与 `SkeletonRender/boneLocator.ts`（解析），
+> 由 `useSkeletonStage` 暴露为 `resolveAnchor()`，脚本通过 `ctx.mountAt()` 使用；
+> 项目**不为任何角色预设偏移量**，偏移由资源包脚本自己写。
+> 资源包作者视角的说明见 [emotions.md](../../docs/respack/emotions.md) 的「语义定位」章节。
 
 表情预览**不再**嵌在骨骼预览页里。资源包详情 → 表情分类采用「舞台 + 右侧列表」两栏布局：
 左边是 `OAEmotionStage`，右边是表情列表（独立滚动），通过 `ResourcePicker` 选择角色 / 骨骼作为底图，
-选中的骨骼 id 变化时舞台重新加载并清空正在播放的表情。
+选中的骨骼 id 变化时舞台重新加载并清空正在播放的表情；每个表情卡还有「重载 JS」按钮，
+走 `loadEmotionScript(url, export, { reload: true })` 重新拉取父脚本与子模块。
 
 ## 关键实现
 
@@ -27,6 +34,10 @@
   而不是直接拿 `Head` 骨骼世界坐标）。
 - `useEmotionPlayer` 创建 `anchorHost`（位置设为头顶全局坐标，缩放设为设计比例）与 `localHost`（与角色本地坐标系 1:1 对齐，跟随角色平移与缩放）；
   脚本既可直接用 `container`（540 × 1012 设计像素），也可挂载到 `localContainer` 并通过 `getBone` / `findBones` / `findSlotBounds` / `getLocalBounds` 自行实现语义定位与兼容兜底。
+- 默认包的做法：脚本用 `ANCHORS = ['headTop']`（分区 4）声明绑定优先级，调用 `ctx.mountAt(ANCHORS)`，
+  宿主解析语义锚点并在 `localContainer` 上摆好容器（按该骨架的语义尺度缩放），脚本内部仍按设计像素作画。
+  骨绑定规则见 `SkeletonRender/boneBindings.ts`；没命中预设时由 `boneLocator.ts` 返回默认位置，
+  再由脚本分区 1 的 `offsetX` / `offsetY` 自己挪到目标位置。
 
 ### 播放流程
 
@@ -35,7 +46,8 @@
 3. 构造 `EmotionScriptContext`（`container`、`localContainer`、`textures`、`audio`、`PIXI`、`gsap`、`ticker`、`signal`、`framePoint`、`getLocalBounds`、`getBone`、`findBones`、`findSlotBounds`）。
 4. `import(/* @vite-ignore */ scriptUrl)`，按 `export` / `default` 取工厂函数并执行。
 5. 没有 `script` 的表情直接拒绝播放（`error = '该表情没有脚本，无法播放'`）——宿主不再有内置兜底动画。
-6. 停止时：abort、取消 RAF、执行清理函数、移除并销毁容器、恢复 BGM。
+6. 生命周期由脚本返回值决定：`return timeline` 后宿主 `await` 它播完才清理（`emotions.yml` 已无 `duration`）。脚本也可用 `ctx.stop()` 自行收尾。
+7. 停止时：abort、取消 RAF、执行清理函数、移除并销毁容器、恢复 BGM。
 
 ### 脚本信任
 

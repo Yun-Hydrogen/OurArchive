@@ -11,6 +11,13 @@ import { readonlyRef } from '@/utils/reactivity';
 import { createStageBackend, type StageBackend, type StageBackendKind } from './stageBackend';
 import { SpineRenderer } from './spineRenderer';
 import { DragonBonesRenderer } from './dragonBonesRenderer';
+import {
+  resolveAllAnchors,
+  resolveEmotionAnchor,
+  type BoneLocatorSource,
+  type EmotionAnchor,
+  type EmotionAnchorName,
+} from './boneLocator';
 import type {
   SkeletonBoneInfo,
   SkeletonInfo,
@@ -369,6 +376,45 @@ export function useSkeletonStage(
     return renderer?.findSlotBounds(pattern) ?? [];
   }
 
+  /**
+   * 语义锚点查询：把「头顶 / 左眼 / 嘴…」解析成角色本地坐标 + 设计像素尺度。
+   *
+   * 命中预设 → 精确坐标；没命中 → `source: 'offset'` 的固定偏移，由调用方微调。
+   * 规则见 `boneBindings.ts`，解析入口见 `boneLocator.ts`。
+   */
+  function resolveAnchor(
+    anchor: EmotionAnchorName,
+    preset?: string
+  ): EmotionAnchor | null {
+    if (!renderer) {
+      return null;
+    }
+    return resolveEmotionAnchor(locatorSource(), anchor, preset);
+  }
+
+  /** 一次性解析全部锚点，用于调试面板 */
+  function resolveAnchors(preset?: string) {
+    if (!renderer) {
+      return {};
+    }
+    return resolveAllAnchors(locatorSource(), preset);
+  }
+
+  function locatorSource(): BoneLocatorSource {
+    return {
+      getBone,
+      findBones,
+      findSlotBounds,
+      getLocalBounds: () => {
+        if (!renderer) {
+          return null;
+        }
+        const rect = renderer.getBounds();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      },
+    };
+  }
+
   /** 外部（如表情容器）改动舞台内容后请求重绘 */
   function invalidate() {
     needsRedraw = true;
@@ -416,6 +462,8 @@ export function useSkeletonStage(
     getBone,
     findBones,
     findSlotBounds,
+    resolveAnchor,
+    resolveAnchors,
     invalidate,
   };
 }

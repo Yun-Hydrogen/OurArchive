@@ -132,6 +132,13 @@ watch(
   top: clamp(14px, 2.4vh, 26px);
   right: clamp(20px, 3vw, 42px);
   z-index: 40;
+  /* 关键帧里两端都是 translateY，才能与 `.is-edge` 的 -50% 连续插值 */
+  transform: translateY(0);
+  transition:
+    top var(--oa-settings-morph, 420ms) cubic-bezier(0.22, 1, 0.36, 1),
+    right var(--oa-settings-morph, 420ms) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--oa-settings-morph, 420ms) cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: top, right, transform;
 }
 
 /* 沉浸页：设置按钮贴到视口右缘、垂直居中 */
@@ -139,6 +146,12 @@ watch(
   top: 50%;
   right: 0;
   transform: translateY(-50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-shell__settings {
+    transition: none;
+  }
 }
 
 .oa-shell__view {

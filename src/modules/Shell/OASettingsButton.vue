@@ -63,7 +63,9 @@ const isOpen = ref(false);
     color 0.25s ease,
     border-color 0.25s ease,
     box-shadow 0.25s ease,
-    width 0.25s ease,
+    width var(--oa-settings-morph, 420ms) cubic-bezier(0.22, 1, 0.36, 1),
+    height var(--oa-settings-morph, 420ms) cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius var(--oa-settings-morph, 420ms) cubic-bezier(0.22, 1, 0.36, 1),
     transform 0.25s ease;
   -webkit-tap-highlight-color: transparent;
 }
@@ -80,7 +82,10 @@ const isOpen = ref(false);
 }
 
 .oa-settings-trigger__icon {
-  transition: transform 0.4s ease;
+  transition:
+    transform 0.4s ease,
+    width var(--oa-settings-morph, 420ms) cubic-bezier(0.22, 1, 0.36, 1),
+    height var(--oa-settings-morph, 420ms) cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .oa-settings-trigger:hover .oa-settings-trigger__icon {
@@ -92,6 +97,13 @@ const isOpen = ref(false);
   outline-offset: 2px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .oa-settings-trigger,
+  .oa-settings-trigger__icon {
+    transition: none;
+  }
+}
+
 /*
  * 侧边吸附变体：贴在视口右缘的竖向把手，只保留左侧圆角与左侧阴影，
  * 看起来像从屏幕边缘「抽」出来的一小截；hover 时向左探出一点。
@@ -99,7 +111,8 @@ const isOpen = ref(false);
 .oa-settings-trigger.is-edge {
   width: 30px;
   height: 62px;
-  border-right: 0;
+  /* 用透明边框代替 border-right: 0，切换时边框宽度不跳变 */
+  border-right-color: transparent;
   border-radius: 14px 0 0 14px;
   background: rgba(255, 255, 255, 0.92);
   box-shadow: -6px 0 20px rgba(36, 92, 138, 0.16);
@@ -111,12 +124,11 @@ const isOpen = ref(false);
 }
 
 .oa-settings-trigger.is-edge:hover {
-  width: 36px;
-  transform: translateX(-2px);
+  transform: translateX(-4px);
   box-shadow: -8px 0 24px rgba(0, 144, 254, 0.24);
 }
 
 .oa-settings-trigger.is-edge:active {
-  transform: translateX(0) scale(0.97);
+  transform: translateX(-2px) scale(0.97);
 }
 </style>

@@ -21,6 +21,8 @@
   --oa-scroll-size: 8px;
   --oa-scroll-thumb: color-mix(in srgb, var(--oa-blue) 28%, transparent);
   --oa-scroll-thumb-hover: color-mix(in srgb, var(--oa-blue) 48%, transparent);
+  /* 设置入口在「右上角悬浮」与「右缘把手」之间变形的时长，外壳与按钮共用 */
+  --oa-settings-morph: 420ms;
   /* RizUI 主题色跟随全站蓝色 */
   --rizui_themecolor: var(--oa-blue);
 }

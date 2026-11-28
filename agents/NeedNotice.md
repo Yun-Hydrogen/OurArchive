@@ -25,10 +25,10 @@
 | 五、资源管理页与资源包详情 | 23 – 26, 28 |
 | 六、主界面卡片动画 | 29 – 34 |
 | 七、RizUI 集成 | 35 – 41 |
-| 八、立绘骨骼预览（Spine） | 42 – 51 |
-| 九、页面动画 / 构建 / 布局 | 52 – 56 |
+| 八、立绘骨骼预览（Spine） | 42 – 51, 58 |
+| 九、页面动画 / 构建 / 布局 | 52 – 57 |
 | 十、Spine 运行时与底层渲染 | 60 – 61 |
-| 十一、双骨骼舞台与表情 JS 插件 | 62 – 72 |
+| 十一、双骨骼舞台与表情 JS 插件 | 62 – 75 |
 
 ---
 
@@ -512,7 +512,19 @@
 - **解决方案**：`needsRedraw` 脏标记——差分、动作、缩放、平移、调试开关、尺寸变化时置位；未播放动作且不脏就直接跳过绘制（`requestAnimationFrame` 仍在，但几乎不做事）。播放动作时每帧照常 `state.update()`。
 - **原理**：静态姿势下画面完全不变，重绘纯属浪费；315 根骨的 `updateWorldTransform` 也不便宜。
 - **效果**：静态预览几乎零开销。
-- **备注**：新增任何会影响画面的状态时**必须**置 `needsRedraw`，否则表现为「改了没反应」。
+- **备注**：新增任何会影响画面的状态时**必须**置 `needsRedraw`，否则表现为「改了没反应」。动作播放路径见条目 58。
+
+## 58 · Spine 动画必须走 `Spine.update(dt)`，手搓 `state.update()` 会漏掉 `state.apply()`
+
+- **位置**：`modules/SkeletonRender/spineRenderer.ts`、`modules/SkeletonRender/useSkeletonStage.ts`
+- **表现**：所有 Spine 立绘的动作（`Idle_01` / `Pat_01_*` / `Look_01_*`）点下去毫无变化；切「静态」时画面也不回到 setup pose，而是停在上一帧的错位姿态；表情舞台上立绘同样不动，`mountAt()` 的锚点跟随拿到的坐标 50ms 一次却永远相同。
+- **解决方案**：`SpineRenderer.update(dt)` 只调 `instance.update(dtSeconds)`；构造实例时传 `autoUpdate: false`；`setAction()` 末尾补一次 `instance.update(0)`，让静态 / 新动作立即落一帧。
+- **原理**：Spine 的姿势链路是三段——`state.update(dt)` 推进时间轴、`state.apply(skeleton)` 把时间轴采样**写进骨骼**、`skeleton.updateWorldTransform(physics)` 再把局部姿态算成世界矩阵。中间那步是唯一的写入口（运行时里 `AnimationState.apply()` 逐条跑 `timeline.apply()`）。拆 `spineRenderer` 时只搬了第 1、3 步，于是每帧 `updateWorldTransform` 算的都是同一份局部姿态 → 时间轴在心脏里跑，画面定格。运行时自带的 `Spine.update(dt)` 内部就是 `state.update` → `state.apply` → `skeleton.update` → `updateWorldTransform`，直接用即可，顺带把 Spine 4.2 的物理约束（头发 / 裙摆二次运动）也带上。
+- **效果**：动作、表情、头发惯性全部恢复；切静态后姿态与包围盒一致。
+- **备注**：
+  - 换 Pixi 之前的旧实现（`useSpineStage.ts`）里本来就写着 `state.update(delta); state.apply(skeleton);`，这次是拆分时丢的，别再手搓。
+  - 播放带 `AttachmentTimeline` 的动作（`Eye_Close_01`、`Pat_*`）时，动画每帧会把插槽附件改回去，`setVariant()` 的差分会被覆盖 —— 这是「动画优先于手动差分」的正常语义，不是 bug。
+  - `SpineInstance.update` / `autoUpdate` 的声明见 `modules/SkeletonRuntimeProvider/spineTypes.ts`。
 
 # 九、页面动画 / 构建 / 布局
 
@@ -564,6 +576,15 @@
 - **原理**：停靠态必须可点，所以 `.is-docked` 把 `pointer-events` 设成了 `auto`；`opacity: 0` 的元素依然参与命中测试。两条规则特异性相同，靠「`:not(.is-visible)` 写在 `.is-docked` 之后」覆盖。
 - **效果**：隐藏时整块不挡点击、不进无障碍树；回到普通页面（`visible` 恢复）自动变回可点按钮。
 - **备注**：凡是「用 opacity 收起可交互元素」都要顺手检查 `pointer-events` 与 `tabindex`；相关外壳结构见 [Shell.md](./modules/Shell.md)。
+
+## 57 · teleport 出去的弹窗收不到 scoped 样式，内容一多就顶穿屏幕
+
+- **位置**：`modules/Shell/OASettingsModal.vue`（`rizui_dialog` 默认 `teleport="body"`）
+- **表现**：设置项越加越多后，弹窗整体高过视口：顶部标题被裁掉、底部「确定」按钮跑到屏幕外点不到；用 `<style scoped>` 写 `.cdlg-box { max-height: … }` 完全没反应。
+- **解决方案**：给 `rizui_dialog` 传 `class="oa-settings-dialog"`（`rizui_dialog` 是 `inheritAttrs: false`，但它显式把 `$attrs` 合并到 `.cdlg-box` 上，所以类名会落在弹窗本体），再用 `:global(.oa-settings-dialog)` 写 `max-height: calc(100dvh - 96px)`；同时给 `.cdlg-header` / `.cdlg-footer` 设 `flex: 0 0 auto`、`.cdlg-body` 设 `flex: 1 1 auto; min-height: 0`，让内容在 body 内滚动。
+- **原理**：组件被 teleport 到 `body` 后不在本组件的 DOM 子树里，scoped 的 `[data-v-*]` 选择器与 `:deep()` 祖先链都失效；只有 `:global()` 能命中。另外 `.cdlg-box` 本身只有 `max-width`，flex 列在高度不限时会一路长高，`overflow: hidden` 让超出的部分直接消失而不是出滚动条。
+- **效果**：弹窗高度始终 ≤ 视口，标题与底部按钮常驻，内容区独立滚动；`calc(100dvh - 96px)` 里的 96px = 遮罩 40px×2 + 余量，改遮罩 padding 时要一起改。
+- **备注**：任何 teleport 出去的第三方容器（dialog / toast / dropdown 面板）都只能用「加类名 + `:global()`」调整尺寸，别指望 scoped。
 
 ---
 
@@ -666,7 +687,7 @@
 - **原理**：前端用动态 `import()` 加载脚本，浏览器的模块表按**完整 URL** 缓存，HTTP 的 `Cache-Control: no-cache` 也拦不住模块级缓存。URL 不变就永远命中旧模块。
 - **效果**：保存脚本后刷新页面即生效，不需要硬刷新或清缓存。
 - **备注**：改脚本后仍需刷新页面；资源包热更新（不刷新）不会重新执行已加载的模块。
-- **补充（脚本内 `import` 子模块时）**：浏览器按**完整 URL** 缓存模块，所以 `heart.js` 里 `import { mountEmotion } from './_locator.js'` 的子模块不会因为 `heart.js` 的 `?v=` 变化而失效。表情预览页的每个表情提供了「重载 JS」按钮：它会把脚本源码重新 fetch，把其中的相对 `import` 改写成带 `?v=<时间戳>` 的绝对 URL，再以 Blob 模块导入，因此父脚本与 `_locator.js` 等子模块会一起失效，不需要刷新页面。见条目 71。
+- **补充（脚本内 `import` 子模块时）**：浏览器按**完整 URL** 缓存模块，所以父脚本里 `import { x } from './shared.js'` 的子模块不会因为父脚本的 `?v=` 变化而失效。表情预览页的每个表情提供了「重载 JS」按钮：它会把脚本源码重新 fetch，把其中的相对 `import` 改写成带 `?v=<时间戳>` 的绝对 URL，再以 Blob 模块导入，因此父脚本与共用子模块会一起失效，不需要刷新页面。见条目 71。
 
 ---
 
@@ -677,17 +698,17 @@
 - **解决方案**：删掉 `playFallback()` 与服务端 `motion` JSON 兜底；`play()` 在 `!hasScript` 时直接报「该表情没有脚本，无法播放」，列表里也禁用预览按钮并显示「无脚本」徽标。
 - **原理**：表情的表现完全属于资源包内容，宿主内置一套动画等于维护两套真源；一个表情想动就得有脚本，责任边界清晰。
 - **效果**：表情列表的正确性一目了然——「无脚本」就是没做完。
-- **备注**：`duration` 仍保留，用于脚本没返回 Promise 时决定自动清理时机，不要一起删掉。
+- **备注**：表情的生命周期完全由脚本掌握（见条目 74），宿主没有任何「兜底时长」。
 
 ---
 
-## 70 · 表情语义定位放资源包脚本，宿主只提供 `localContainer` 与骨骼/插槽查询原语
+## 70 · 表情语义定位放宿主骨骼模块，脚本只调 `ctx.mountAt()`
 
 - **位置**：`modules/SkeletonRender/spineRenderer.ts`、`modules/SkeletonRender/dragonBonesRenderer.ts`、`modules/EmotionRender/useEmotionPlayer.ts`、`modules/EmotionRender/emotionScript.ts`
 - **表现**：仅靠宿主 `getHeadAnchor()`（`Head` → `Halo` → `bounds`）与 `bounds.height / 1012` 缩放时，阿罗娜（`Head` 骨在颈部枢轴 `-780`）、普拉娜（骨骼名带后缀走 `bounds` 兜底）以及带大翅膀/长外套的骨骼会出现表情掉到胸口、横向偏移或整体放大畸变。
-- **解决方案**：宿主保持引擎无关，在 `EmotionScriptContext` 新增与角色本地坐标系 1:1 对齐的 `localContainer` 以及 `getLocalBounds()` / `getBone()` / `findBones()` / `findSlotBounds()` 原语；具体语义定位（头顶、光环、眼睛、嘴巴、脸颊）与兼容兜底由资源包脚本（如 `_locator.js`）自行完成。
-- **原理**：不同资源包（BA Spine、DragonBones 自定义骨骼等）的骨骼/插槽命名与比例约定各不相同，把语义规则留在资源包内既能避免宿主耦合特定游戏资产，又能让脚本在角色本地坐标系下自由挂载到头顶、眼、嘴等任意部位。
-- **效果**：阿罗娜、普拉娜、大包围盒角色与自定义骨骼都能由资源包脚本精准定位，同时旧版 `ctx.container` 保持向后兼容。
+- **解决方案**：宿主保持引擎无关，在 `EmotionScriptContext` 提供 `localContainer` 与 `getLocalBounds()` / `getBone()` / `findBones()` / `findSlotBounds()` 原语；语义解析（头顶、光环、眼睛、嘴巴、脸颊…）放在骨骼模块 `SkeletonRender/boneBindings.ts`（骨绑定预设）+ `boneLocator.ts`（预设查询与尺度推导），由 `useSkeletonStage` 暴露为 `resolveAnchor()`，脚本通过 `ctx.mountAt(anchors)` 直接使用。
+- **原理**：不同资产（BA Spine、DragonBones 自定义骨骼等）的骨骼/插槽命名与比例约定各不相同。定位规则属于**引擎约定**，放在宿主里可以一次解析、所有资源包共用，还能在 node 里脱离 Pixi 直接单测；资源包脚本只负责「怎么画」。
+- **效果**：阿罗娜、普拉娜、大包围盒角色与自定义骨骼都能精准定位，旧版 `ctx.container` 保持向后兼容。
 - **备注**：`findSlotBounds()` 在 Spine 下通过 `RegionAttachment` / `MeshAttachment` 的 `computeWorldVertices` 计算角色本地包围盒，在 DragonBones 下通过 `display.localTransform` 变换 `getLocalBounds()` 得到。
 
 ---
@@ -695,10 +716,10 @@
 ## 71 · 「重载 JS」按钮必须改写子模块说明符，只换父脚本 URL 没用
 
 - **位置**：`modules/EmotionRender/emotionScript.ts`、`modules/EmotionRender/useEmotionPlayer.ts`、`modules/EmotionRender/OAEmotionStage.vue`、`views/package/OAPackageEmotions.vue`
-- **表现**：表情脚本拆出 `_locator.js` 后，改了 `_locator.js` 再点「重载」，位置/尺度完全没变；或者只改了父脚本 `heart.js` 也偶发不生效。
+- **表现**：父脚本里 `import './shared.js'` 拆出共用模块后，改了 `shared.js` 再点「重载」，位置/尺度完全没变；或者只改了父脚本也偶发不生效。
 - **解决方案**：`loadEmotionScript(url, exportName, { reload: true })` 走「fetch 源码 → 正则改写相对 `import` 为带 `?v=<时间戳>` 的绝对 URL → Blob 模块导入」的路径；`?v` 用 `Date.now()` 逐次递增。预览页每个表情卡新增「重载 JS」按钮，走同一条路径并立即重播。
-- **原理**：浏览器 ES Module 表按**完整 URL** 建键。父脚本 URL 变化只会重新加载父模块；它内部的 `import './_locator.js'` 解析出的仍是旧 URL，直接命中缓存。只有把说明符本身改成新 URL，子模块才会重新求值。
-- **效果**：改任意 .js（含 `_locator.js` 等共用子模块）后点「重载 JS」即可看到新行为，无需刷新页面。
+- **原理**：浏览器 ES Module 表按**完整 URL** 建键。父脚本 URL 变化只会重新加载父模块；它内部的 `import './shared.js'` 解析出的仍是旧 URL，直接命中缓存。只有把说明符本身改成新 URL，子模块才会重新求值。
+- **效果**：改任意 .js（含共用子模块）后点「重载 JS」即可看到新行为，无需刷新页面。
 - **备注**：Blob URL 延迟 10 秒回收，避免脚本内部再发起动态 `import` 时丢失 base URL；改写失败（如使用 import maps / 裸说明符）会退回「父脚本加 `?reload=`」，此时子模块仍需刷新页面。生产环境非 `reload` 路径不变，仍走普通 `import()`。
 
 ---
@@ -713,13 +734,74 @@
   - BA 里写死绝对缩放的（Steam / Sigh / Tear / Zzz，以及 Dot / Upset / Bulb 完全不缩放）就照搬绝对值，不要再乘 `options.scale`——那几处 BA 的 `options.scale` 是死参数。
   - 时间轴结构（谁先谁后、停留多久、淡入淡出有无）必须一致；BA 大量表情**没有淡入**，一上来就可见。
 - **原理**：BA 的观感来自「起始就可见 + 只用尺寸/位移演出 + 帧级精确的先后顺序」。加淡入淡出、换成 `back/bounce/elastic` 缓动，节奏会整体走样。
-- **效果**：19 个表情与 BA-Story 的道具、节奏一致（`duration` 同步按 BA 总时长改写）。
+- **效果**：19 个表情与 BA-Story 的道具、节奏一致。
 - **备注**：
-  - BA 的 `startPositionOffset` 是骨骼原点坐标系，我们挂在头顶锚点上，所以**位置仍需按贴图单独调**（`ORIGIN` 常量），但动画部分不要动。
+  - BA 的 `startPositionOffset` 是骨骼原点坐标系，我们挂在头顶锚点上，所以**位置仍需按贴图单独调**（`CONFIG` 里的偏移），但动画部分不要动。
   - BA 的 `imgSetting.angles`（Surprise）声明了却没被代码使用，惊讶不要加旋转。
-  - `duration` 只用于宿主自动清理，必须覆盖脚本真实总时长，否则会被提前掐断。
+  - 总时长不再写进 `emotions.yml`，由脚本交回的时间轴决定（见条目 74）。
 
 ---
+## 73 · 骨绑定与定位必须拆成宿主侧独立文件，且**不允许任何角色兜底**
+
+- **位置**：`modules/SkeletonRender/boneBindings.ts`、`modules/SkeletonRender/boneLocator.ts`、`modules/SkeletonRender/useSkeletonStage.ts`、`modules/EmotionRender/useEmotionPlayer.ts`
+- **表现**：定位逻辑塞在渲染器里时换骨架就得改核心代码；更麻烦的是「几何推断」这类角色兜底——按脸插槽 / 光环 / 包围盒猜五官比例，同一表情在 A 角色正常、在 B 角色放大 2 倍甚至掉到膝盖，且完全不可预测。
+- **解决方案**：拆成两个宿主侧纯数据 / 纯函数文件，流程压缩成两条：
+  1. **查预设**：`boneBindings.ts` 的 `BONE_BINDING_PRESETS` 按语义部位找骨骼 / 插槽，命中即精确；
+  2. **没命中就默认位置**：返回 `source: 'offset'` + `DEFAULT_POSITION`（角色原点上方 0.42 个设计框高）。项目只回答「这个部位能不能绑」，**不给未适配骨骼预设任何偏移量**——偏移是资源包脚本自己的事，由它用 `mountAt(anchors, { offsetX, offsetY, scale })` 摆到想要的位置。
+  `useSkeletonStage` 暴露 `resolveAnchor()`，`useEmotionPlayer` 转成脚本可见的 `ctx.mountAt()`。
+- **原理**：定位规则是**引擎约定**，动画是**内容**。约定单独成文件后换骨架只改数据；删掉几何推断后行为变成「要么精确、要么可预测的默认位置」，不再随角色漂移。两个文件都不 import Pixi，可在 node 里直接跑。
+- **效果**：41 个语义锚点，三种预设（`oa` 31 部位 / `ba` 4 部位 / `generic` 38 部位），`docs/respack/emotions.md` 里全部列出。
+- **备注**：
+  - 尺度只有两个来源：`PRESET_UNITS`（如 `ba = 1`）与 `oa_*` 标记骨自带缩放；都没有才按包围盒高换算。**不再按脸 / 光环猜系数**。
+  - `ba` 预设只映射**真实存在**的 4 个部位（`headTop` / `halo` / `faceCenter` / `neck`）。`faceLeft` / `faceRight` 这类没有独立骨骼的部位**走默认位置**，历史上一度给它们内置 ±28 设计像素的偏移来「救」爱丽丝上的 respond / 汗，但那仍是隐藏的角色兜底，已删除。
+  - `findSlotBounds()` **不做可见性过滤**，只跳过 `slot.color.a <= 0`：隐藏的表情插槽几何依然有效，是定位「脸」的唯一定位依据。
+  - `generic` 预设用 `pairedRules()` 生成左右规则，覆盖 `L_Eye` / `Eye_L` / `LeftEye` / `EyeLeft` 四种写法。
+
+---
+
+## 74 · 表情时长不属于索引：删掉 `duration`，改由脚本交回时间轴
+
+- **位置**：`modules/API/types.ts`、`modules/EmotionProvider/emotions.server.ts`、`modules/EmotionRender/useEmotionPlayer.ts`、`modules/EmotionRender/emotionScript.ts`、`views/package/OAPackageEmotions.vue`、`resources/*/emotions/index/emotions.yml`、全部 19 个表情脚本
+- **表现**：`emotions.yml` 里的 `duration` 与脚本真实时间轴对不上（19 个里只有 4 个吻合，`sad` 写 1.5 而实际 39、`sigh` 写 1 而实际 58），宿主 `await sleep(duration * 1000 + 150)` 到点就 `stop()`，导致表情被**提前掐断**或**空等一大截**；同时资源包页面还要显示一个和实际动画无关的「1.4s」徽章。
+- **解决方案**：
+  1. 从 `emotions.yml`、`PackageEmotion`、`emotions.server.ts`、预览页徽章里全部移除 `duration`；
+  2. 宿主不再有「固定时长」这条路：脚本 `return` 一个 thenable（gsap `timeline` 天然满足）后，`whenSettled()` 等它 resolve 再 `stop()`；
+  3. 新增 `ctx.stop()` 给自行计时的脚本收尾；脚本若既不返回时轴也不返回清理函数，宿主明确报错而不是猜一个时长。
+- **原理**：时长是**动画的属性**，写进索引就等于两处真源，必然漂移。gsap 的 `timeline` 本身是 thenable，`await timeline` 会在动画播完时 resolve，比任何外部时长都准确。
+- **效果**：19 个表情实测时间轴（`heart` 0.95 / `sad` 1.47 / `zzz` 2.35 …）与原来 yml 的绝大多数值一致，但不再需要维护；预览页不再显示时长徽章。
+- **备注**：
+  - `loop: true` 时脚本播完也不自动停止。
+  - 切换 / 停止会 abort `signal` 并执行 `onCleanup` 登记的函数，`Promise.race` 让 `whenSettled` 立即返回，不会卡住。
+  - 新增表情时**不需要**再估时长；脚本写完时间轴直接 `return timeline` 即可。
+
+---
+
+## 75 · 资源选择器由「调用方拼候选项」改成「向资源模块请求资源类型」
+
+- **位置**：`modules/ResourcePicker/resourceProviders.ts`（新增）、`modules/ResourcePicker/useResourcePicker.ts`、`modules/ResourcePicker/OAResourcePicker.vue`、`modules/ResourcePicker/OAResourcePickerHost.vue`、`views/package/OAPackageEmotions.vue`
+- **表现**：旧版把 `ResourcePickerItem[]` 的拼装责任推给每个调用方——每个页面都要自己去请求角色 / 骨骼、自己定 `group`、自己把角色映射成骨骼 id，逻辑重复且容易走样；列表是单栏分组流，看不出「每个资源包分别有什么」，也没有跨包多选的可见性。
+- **解决方案**：
+  1. 新增 `resourceProviders.ts`：`ResourceKind`（角色 / 骨骼 / 背景 / 背景音乐 / 音效 / 表情）+ `RESOURCE_KIND_META`（展示名、图标、缩略图形状、`package.yml` 内容键）+ 每类的 `load*()` 与统一出口 `listResources()`；
+  2. `openResourcePicker(requests, options)` 只接受 `{ kind, packageIds? }[]`；内部先 `fetchResourcePackages()`，用 `contentCountOf()` 过滤出真正声明了该类资源的包，再在用户切到某组时才按需取数；
+  3. 界面改成三栏：`rizui_sidebar` 两级树（大类 → 资源包，没有「全部」）+ 卡片网格 + 仅多选时出现的右侧已选栏；
+  4. 返回 `ResourcePick`（含 `kind` / `packageId` / `key` / `label` / 原始 DTO），调用方只需把它映射成业务值。
+- **原理**：资源类型与取数方式属于**提供方**的知识，选择器只做「归一化展示 + 选择」；把 loader 收在一处后，新增一类资源只动数据表，不动 UI，也不会出现两个页面各写一份映射的情况。
+- **效果**：表情页的 `chooseBase()` 从 ~60 行拼装缩到十几行；两个资源包（`DefaultPackage` 全量、`BlueArchiveGameSound` 只有音效 / 背景音乐）在侧栏里自然分开；多选跨包时右侧始终列出已选项。
+- **备注**：
+  - 父节点点击只展开、不发 `select`，必须用 `@toggle` 顺带切换大类，否则会出现「展开了音效、右边还停在角色」（同 [PackageView](../views/PackageView.md) 的处理）。
+  - `entryCache` 以 `kind:packageId` 为键；`session` 计数器丢弃旧流程的异步回包；`lastPackageOfKind` 记住每个大类上次选的包。
+  - 条目本身也可能不可用（贴图缺失 / 骨骼不完整 / 音频文件不存在），统一落到 `ResourceEntry.disabled`，仍展示但不可选。
+  - dialog 被 teleport 到 `body`，高度约束只能写在非 scoped 的 `.oa-rpk-dialog` 里；`max-height` 会让弹窗随内容胀缩，要固定尺寸就得用 `height` + `!important` 盖掉 rizui 的内联样式。
+  - **右侧已选预览不能按 `multiple` 条件渲染**：用户单选时同样需要看到当前选中了什么；它还用「选中时的展示快照」（`selectedSnapshots`）而不是按 key 反查，否则切包后会凭空少几条。
+  - **侧边栏掉帧**：`rizui_sidebar` 的 `.rnav-root` 自带 `backdrop-filter: blur(16px)`，叠在对话框遮罩的 `blur(2px)` 上，两层毛玻璃嵌套会让每次展开/收起都重算背景模糊；再叠加 `.rnav-submenu` 的 `grid-template-rows: 0fr → 1fr` 逐帧重排，连鼠标指针都会卡。解法是内层 `backdrop-filter: none` + 子菜单只过渡 `opacity` + 加 `contain`。
+  - **侧边栏尺寸也是内联写死的**：`.rnav-container` 有 `width: Npx` / `flex-basis: Npx`，`.rnav-root` 有 `height: calc(100vh - …)`。内联优先级高于类选择器，只能 `!important` 覆盖；class 也**不能**直接挂在 `rizui_sidebar` 上（会落到它自己的根元素，`:deep` 选择器全失效），必须外面再包一层容器。
+  - **大列表切换卡顿**：一个包可能有 600+ 卡片，整块替换会拖垮渲染。改成「点击 → 立刻骨架 → 300ms 缓冲 → 请求 → 一次性替换」，并用 `content-visibility: auto` 跳过视口外卡片；`switchSeq` 序号保证快速连切时只有最后停留的组落地。见 [ResourcePicker.md](../modules/ResourcePicker.md)。
+  - **卡片必须固定宽高**：`repeat(auto-fill, minmax(148px, 1fr))` 里的 `1fr` 会把卡片拉伸到整行宽度，`grid-template-rows: minmax(0,1fr)` 又会把它拉到整列高度 —— 只有 3 个角色时卡片就是细长条。要改成 `repeat(auto-fill, var(--oa-rpk-card-w))` + `grid-auto-rows: var(--oa-rpk-card-h)`，并给卡片显式 `width/height`；缩略图用固定 `height` 而不是 `aspect-ratio`（否则宽度一变高度跟着变）。骨架网格必须复用同一套变量，加载完成时才会原地替换。
+  - **固定高度要贴着内容算**：`--oa-rpk-card-h` 留多了就是底部一片空白，组成是 `padding 8×2 + thumb 88 + gap 6×2 + 三行文本 ≈ 40`；改任一项都要同步改这个变量。
+  - **三栏都要有衬底**：左右两栏有圆角边框，中间内容区忘了加就"浮在白底上"，观感割裂。
+
+---
+
 ## 维护约定
 
 - **新增坑**：按六段格式追加到最贴合的分组；没有合适分组就新开一组，并更新顶部索引表。

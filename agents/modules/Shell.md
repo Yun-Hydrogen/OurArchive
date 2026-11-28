@@ -30,7 +30,8 @@
 1. 结构：`.oa-shell`（flex 纵向）内含 `.oa-shell__bg`（`position: fixed; inset: 0; z-index: 0`，`::after` 承载浅蓝渐变，`.is-home` 时 `opacity: 1`）→ `<OABubbles>` → `<OABannerDock>` → `.oa-shell__settings`（`z-index: 40`，`top: clamp(14px, 2.4vh, 26px)` / `right: clamp(20px, 3vw, 42px)`）→ `.oa-shell__view`（`z-index: 10`，放 `<router-view>`）；`<OAAboutModal>` 与 `<OAMouseSpark>` 挂在外壳之外。
 2. 路由 → 阶段：`watch(() => route.name, …, { immediate: true })`，进 `home` 调 `enterHome()`、回 `splash` 调 `enterSplash()`，**其它路由不改 `stage`**（banner 继续停在左下角），这就是「新页面只要不处理就自动延续外壳」的约定。
 3. 沉浸外壳：`IMMERSIVE_ROUTES`（`resources` / `packageDetail` / `packageCharacter`）命中时，`OABannerDock` 的 `visible` 传 `false`（收起 banner），设置按钮容器加 `.is-edge` 并给 `OASettingsButton` 传 `variant="edge"`（贴右缘竖向把手）。资源库整段共用一个外壳形态，避免进入子页时 banner 与设置按钮跳位。
-4. 注意事项：底色交叉淡入的 `620ms` 是写在 `.oa-shell__bg::after` 上的**硬编码**，与 `SHELL_TIMING.bannerMorph` 数值一致但不同源，改停靠时长时记得两处一起改。
+4. 设置入口的形态过渡由容器（`top` / `right` / `transform`）与按钮（`width` / `height` / `border-radius`）两段共用 `--oa-settings-morph` 完成，路由切换时是连续位移而不是瞬移；`prefers-reduced-motion: reduce` 下直接关掉。
+5. 注意事项：底色交叉淡入的 `620ms` 是写在 `.oa-shell__bg::after` 上的**硬编码**，与 `SHELL_TIMING.bannerMorph` 数值一致但不同源，改停靠时长时记得两处一起改。
 
 ### `useAppShell()`（模块唯一入口）
 
@@ -59,9 +60,11 @@
 
 ### `OASettingsButton`（`variant`） / `OASettingsModal`
 
-1. 作用：设置入口按钮，内部 `isOpen` 控制 `OASettingsModal`；弹窗里是「背景音效」（主界面 BGM 音量、预览音频/音效音量，均 0–100）与「立绘渲染」（`SPINE_RENDERER_OPTIONS` 三档 + 一条 Canvas 2D 掉帧提示）。
-2. 输入输出：`OASettingsButton` 接受 `variant?: 'float' | 'edge'`（默认 `float`，44×44 圆角方块；`edge` 是 30×62、只留左侧圆角、贴在视口右缘的竖向把手，hover 向左探出 6px）；`OASettingsModal` 接受 `visible`，`emit('update:visible')` / `emit('close')`，每次打开时 `fetchConfig()` 重新拉配置。
+1. 作用：设置入口按钮，内部 `isOpen` 控制 `OASettingsModal`；弹窗里是「背景音效」（主界面 BGM 音量、预览音频/音效音量，均 0–100）、「立绘渲染」（`SPINE_RENDERER_OPTIONS` 三档 + 一条 Canvas 2D 掉帧提示）与「界面行为」（会话保持）。
+2. 输入输出：`OASettingsButton` 接受 `variant?: 'float' | 'edge'`（默认 `float`，44×44 圆角方块；`edge` 是 30×62、只留左侧圆角、贴在视口右缘的竖向把手，hover 向左探出 4px）；`OASettingsModal` 接受 `visible`，`emit('update:visible')` / `emit('close')`，每次打开时 `fetchConfig()` 重新拉配置。
 3. 注意事项：两个页面共用同一份外壳按钮，不要在页面里再放一个；`edge` 变体的定位由 `App.vue` 的 `.oa-shell__settings.is-edge`（`top: 50%; right: 0; translateY(-50%)`）负责，按钮自己只改尺寸与圆角；渲染器切换立即写回配置，但**下次载入立绘才生效**（提示文案已写明），不要为它去重建舞台。
+4. 形态切换动画：容器 `.oa-shell__settings` 过渡 `top` / `right` / `transform`，按钮过渡 `width` / `height` / `border-radius`，两端共用 `--oa-settings-morph`（`style.css` 里定义，420ms + `cubic-bezier(0.22, 1, 0.36, 1)`）。**两端都写成 `translateY(0)` → `translateY(-50%)`**，否则 transform 会跳变；`edge` 态用 `border-right-color: transparent` 而不是 `border-right: 0`，避免边框宽度在过渡中突变。hover 探出靠 `translateX` 而不是改宽度，免得和 420ms 的尺寸过渡抢同一条属性。
+5. 弹窗高度：`rizui_dialog` 的 `.cdlg-box` 没有 `max-height`，内容一多会顶出屏幕、底部按钮点不到。`OASettingsModal` 用 `:global(.oa-settings-dialog)` 把 `max-height` 限制成 `calc(100dvh - 96px)`（96px = 遮罩 40px×2 + 余量），并给 `.cdlg-header` / `.cdlg-footer` 设 `flex: 0 0 auto`、`.cdlg-body` 设 `flex: 1 1 auto; min-height: 0`，让内容在 body 内滚动而标题与按钮常驻。见 NeedNotice 条目 57。
 
 ### `OAAboutModal`（`visible` + `update:visible` / `close`）
 

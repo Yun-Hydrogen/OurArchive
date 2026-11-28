@@ -13,8 +13,9 @@ import type {
 import OAEmotionStage from '@/modules/EmotionRender/OAEmotionStage.vue';
 import {
   openResourcePicker,
-  type ResourcePickerItem,
+  type ResourcePick,
 } from '@/modules/ResourcePicker/useResourcePicker';
+import type { CharacterResourceValue } from '@/modules/ResourcePicker/resourceProviders';
 
 const props = defineProps<{
   packageId: string;
@@ -37,80 +38,91 @@ interface EmotionStageHandle {
 }
 
 const stageRef = ref<EmotionStageHandle | null>(null);
-const selectedKey = ref('');
 const activeEmotionId = ref('');
 
-const completeSkeletons = computed(() =>
-  props.skeletons.filter((skeleton) => skeleton.complete)
-);
-
-/** 角色优先使用已存在的绑定立绘，其次回退到第一条声明 */
-function characterSkeletonId(character: PackageCharacter): string {
-  return (
-    character.spines.find((item) => item.exists)?.id ??
-    character.spine[0] ??
-    ''
-  );
+/**
+ * 当前选中的底图。`kind` 决定它是「角色」还是「骨骼」条目，
+ * 两者最终都落到一个骨骼目录 id 上供舞台加载。
+ */
+interface SelectedBase {
+  kind: 'character' | 'skeleton';
+  packageId: string;
+  packageName: string;
+  /** 资源条目的 key（角色是 `name_id`，骨骼是立绘目录名） */
+  key: string;
+  label: string;
+  /** 舞台要加载的骨骼目录 id */
+  skeletonId: string;
 }
 
-/** 候选项的 `value` 就是舞台要加载的骨骼目录 id */
-const pickerItems = computed<ResourcePickerItem<string>[]>(() => {
-  const items: ResourcePickerItem<string>[] = [];
-
-  for (const character of props.characters) {
-    const skeletonId = characterSkeletonId(character);
-    if (!skeletonId) {
-      continue;
-    }
-    const meta = [character.school, character.club].filter(Boolean).join(' · ');
-    items.push({
-      key: `character:${character.name_id}`,
-      label: character.name || character.name_id,
-      description: meta || '角色立绘',
-      group: '角色',
-      meta: skeletonId,
-      thumbnail: character.avatarUrl,
-      shape: 'circle',
-      value: skeletonId,
-    });
-  }
-
-  for (const skeleton of completeSkeletons.value) {
-    items.push({
-      key: `skeleton:${skeleton.id}`,
-      label: skeleton.id,
-      description: `${kindLabel(skeleton.kind)} · ${skeleton.files.length} 个文件`,
-      group: '骨骼',
-      meta: skeleton.id,
-      placeholder: '骨',
-      shape: 'square',
-      value: skeleton.id,
-    });
-  }
-
-  return items;
-});
-
-const selected = computed(
-  () => pickerItems.value.find((item) => item.key === selectedKey.value) ?? null
-);
+const selected = ref<SelectedBase | null>(null);
 
 const stageReady = computed(() => stageRef.value?.isReady === true);
 
-watch(
-  pickerItems,
-  (items) => {
-    if (!items.some((item) => item.key === selectedKey.value)) {
-      selectedKey.value = items[0]?.key ?? '';
-    }
-  },
-  { immediate: true }
-);
-
-watch(selectedKey, () => {
+watch(selected, () => {
   activeEmotionId.value = '';
   stageRef.value?.stopEmotion();
 });
+
+/** 有可用底图才让「选择角色 / 骨骼」按钮亮起来 */
+const hasBase = computed(
+  () => props.characters.length > 0 || props.skeletons.some((item) => item.complete)
+);
+
+/**
+ * 首次进入自动选一个底图，省掉一次点击：
+ * 优先第一个有立绘的角色，其次第一个完整的骨骼目录。
+ * 用户手动选过就不再覆盖（除非它已失效）。
+ */
+watch(
+  [() => props.characters, () => props.skeletons],
+  ([characters, skeletons]) => {
+    const isCharacterValid = (skeletonId: string) =>
+      characters.some((item) =>
+        item.spines.some((spine) => spine.id === skeletonId && spine.exists)
+      );
+    const isSkeletonValid = (skeletonId: string) =>
+      skeletons.some((item) => item.id === skeletonId && item.complete);
+
+    if (selected.value) {
+      const valid =
+        selected.value.kind === 'character'
+          ? isCharacterValid(selected.value.skeletonId)
+          : isSkeletonValid(selected.value.skeletonId);
+      if (valid) {
+        return;
+      }
+    }
+
+    const character = characters.find((item) =>
+      item.spines.some((spine) => spine.exists)
+    );
+    if (character) {
+      selected.value = {
+        kind: 'character',
+        packageId: props.packageId,
+        packageName: '',
+        key: character.name_id,
+        label: character.name || character.name_id,
+        skeletonId: character.spines.find((item) => item.exists)?.id ?? '',
+      };
+      return;
+    }
+
+    const skeleton = skeletons.find((item) => item.complete);
+    selected.value = skeleton
+      ? {
+          kind: 'skeleton',
+          packageId: props.packageId,
+          packageName: '',
+          key: skeleton.id,
+          label: skeleton.id,
+          skeletonId: skeleton.id,
+        }
+      : null;
+  },
+  { immediate: true }
+);
 
 const filtered = computed(() => {
   const word = props.keyword.trim().toLowerCase();
@@ -125,25 +137,55 @@ const filtered = computed(() => {
   );
 });
 
-function kindLabel(kind: PackageSkeleton['kind']): string {
-  if (kind === 'spine') return 'Spine';
-  if (kind === 'dragonbones') return 'DragonBones';
-  return '未知格式';
+/**
+ * 请求「角色」与「骨骼」两类资源。
+ * 选择器负责向资源模块取数、按资源包分组；这里只把结果映射成舞台要的底图。
+ */
+async function chooseBase() {
+  const picked = await openResourcePicker(
+    [
+      { kind: 'character', packageIds: [props.packageId] },
+      { kind: 'skeleton', packageIds: [props.packageId] },
+    ],
+    {
+      title: '请选择使用的角色或骨骼',
+      description: '请选择用于预览表情动画的骨骼或角色。',
+      emptyText: '这个资源包里没有可用的角色或骨骼。',
+      confirmText: '确定',
+      initialSelection: selected.value
+        ? [
+            {
+              kind: selected.value.kind,
+              packageId: selected.value.packageId,
+              key: selected.value.key,
+            },
+          ]
+        : [],
+    }
+  );
+
+  if (!picked) {
+    return;
+  }
+
+  selected.value = toBase(picked);
 }
 
-async function chooseBase() {
-  const picked = await openResourcePicker(pickerItems.value, {
-    title: '选择表情底图',
-    description:
-      '角色会使用其已绑定的立绘；骨骼条目直接载入 skeletons/ 下的资源。',
-    emptyText: '这个资源包里没有可用的角色或骨骼。',
-    confirmText: '在舞台上预览',
-    initialKeys: selectedKey.value ? [selectedKey.value] : [],
-  });
+/** 把选择结果映射成舞台需要的「骨骼目录 id」 */
+function toBase(picked: ResourcePick): SelectedBase {
+  const base = {
+    packageId: picked.packageId,
+    packageName: picked.packageName,
+    key: picked.key,
+    label: picked.label,
+  };
 
-  if (picked) {
-    selectedKey.value = picked.key;
+  if (picked.kind === 'character') {
+    const value = picked.entry.value as CharacterResourceValue;
+    return { ...base, kind: 'character', skeletonId: value.skeletonId };
   }
+
+  return { ...base, kind: 'skeleton', skeletonId: picked.key };
 }
 
 async function previewEmotion(emotion: PackageEmotion, reloadScript = false) {
@@ -183,7 +225,7 @@ function reloadTitle(emotion: PackageEmotion): string {
   if (!emotion.hasScript) return '该表情没有脚本，无法重载';
   if (!selected.value) return '先选择一个角色或骨骼';
   if (!stageReady.value) return '舞台正在载入';
-  return '忽略缓存重新拉取脚本（含 _locator.js 等子模块）并重播';
+  return '忽略缓存重新拉取脚本（含共用子模块）并重播';
 }
 
 function stopPreview() {
@@ -221,7 +263,8 @@ function stopPreview() {
             <span class="oa-pkg__emo-board__eyebrow">表情舞台</span>
             <strong>{{ selected?.label || '未选择底图' }}</strong>
             <span v-if="selected" class="oa-pkg__emo-board__meta">
-              {{ selected.group }} · {{ selected.value }}
+              {{ selected.kind === 'character' ? '角色' : '骨骼' }} ·
+              {{ selected.skeletonId }}
             </span>
           </div>
 
@@ -237,7 +280,7 @@ function stopPreview() {
             <button
               type="button"
               class="oa-pkg__emo-choose"
-              :disabled="!pickerItems.length"
+              :disabled="!hasBase"
               @click="chooseBase"
             >
               选择角色 / 骨骼
@@ -249,7 +292,7 @@ function stopPreview() {
           ref="stageRef"
           class="oa-pkg__emo-stage"
           :package-id="packageId"
-          :skeleton-id="selected?.value ?? ''"
+          :skeleton-id="selected?.skeletonId ?? ''"
         />
       </section>
 
@@ -289,15 +332,11 @@ function stopPreview() {
                   无脚本
                 </span>
                 <span v-if="emotion.loop" class="oa-pkg__emo__badge">循环</span>
-                <span v-if="emotion.duration > 0" class="oa-pkg__emo__badge">
-                  {{ emotion.duration.toFixed(1) }}s
-                </span>
               </div>
 
               <div class="oa-pkg__emo__meta">
                 <code>{{ emotion.id }}</code>
                 <span v-if="!emotion.exists" class="oa-pkg__emo__miss">贴图缺失</span>
-
               </div>
             </div>
 

@@ -4,6 +4,7 @@ import type {
   SkeletonBoneInfo,
   SkeletonSlotBounds,
 } from '@/modules/SkeletonRender/skeletonTypes'
+import type { ResolveAnchorResult } from './useEmotionPlayer'
 
 /** 表情脚本 API 版本，破坏性改动时递增 */
 export const EMOTION_SCRIPT_API_VERSION = 1
@@ -40,7 +41,7 @@ export interface EmotionScriptContext {
   textures: Record<string, PIXI.Texture>
   images: string[]
   designUnit: number
-  duration: number
+  /** 是否循环播放；`loop: true` 时宿主不因脚本播完而自动停止 */
   loop: boolean
   signal: AbortSignal
   PIXI: typeof PIXI
@@ -55,9 +56,67 @@ export interface EmotionScriptContext {
   findBones(pattern: string | RegExp): SkeletonBoneInfo[]
   /** 按名称或正则查询当前激活插槽的包围盒（角色本地坐标） */
   findSlotBounds(pattern: string | RegExp): SkeletonSlotBounds[]
+  /**
+   * 语义挂载：由**宿主**解析语义部位并返回一个原点落在该部位、按语义尺度缩放、
+   * 内部仍以设计像素作画的容器。
+   *
+   * 第一个参数可以是**优先级列表**：
+   *
+   * ```js
+   * const { container } = ctx.mountAt(['headTop', 'faceCenter'], { offsetY: -20 })
+   * ```
+   *
+   * 从高到低依次尝试，第一个「能绑上」的部位胜出；全都绑不上时退回宿主默认位置。
+   */
+  mountAt(anchors: string | readonly string[], options?: MountAtOptions): MountAtHandle | null
+  /** 列出全部语义部位名（`headTop` / `leftEye` / `mouth` …） */
+  readonly anchorNames: readonly string[]
+  /**
+   * 由脚本主动结束表情（淡出播完后收尾）。
+   * 宿主不再按固定时长自动清理，脚本若自行计时就用它收尾。
+   */
+  stop(): void
   ticker: EmotionTicker
   audio: EmotionAudioHandle
   onCleanup(cleanup: () => void): void
+}
+
+/** `mountAt()` 的可选项 */
+export interface MountAtOptions {
+  /**
+   * 绑定优先级列表：从高到低依次尝试，第一个**能绑上**的部位胜出。
+   *
+   * ```js
+   * ctx.mountAt(['mouth', 'faceCenter', 'headTop'])  // 嘴 → 脸 → 头顶
+   * ```
+   *
+   * 单给一个名字等价于只写一个元素的列表。
+   * 全部部位都绑不上时，退回宿主给的默认位置。
+   */
+  anchors?: string | readonly string[]
+  /** 只用一个骨绑定预设（`'oa'` / `'ba'` / `'generic'`），默认全部依次回退 */
+  preset?: string
+  /** 在锚点上再偏移若干**设计像素** */
+  offsetX?: number
+  offsetY?: number
+  /** 在语义尺度上再乘倍数（调表情大小） */
+  scale?: number
+  /** 是否每 50ms 重新解析锚点以跟随骨骼动画，默认 true */
+  follow?: boolean
+}
+
+/** `mountAt()` 的返回值 */
+export interface MountAtHandle {
+  /** 脚本作画用的容器；原点是锚点，单位是设计像素 */
+  container: PIXI.Container
+  /** 1 设计像素对应的角色本地单位（已乘 `scale`） */
+  readonly unit: number
+  /** 当前解析到的锚点信息 */
+  readonly anchor: ResolveAnchorResult | null
+  /** 立即重新解析一次 */
+  refresh(): void
+  /** 卸载容器；已自动注册到 `onCleanup` */
+  dispose(): void
 }
 
 /** 表情脚本导出的工厂函数，可返回清理函数 */
@@ -66,13 +125,13 @@ export type EmotionScriptFactory = (
 ) =>
   | void
   | (() => void)
-  | Promise<void | (() => void)>
+  | PromiseLike<void | (() => void)>
 
 export interface LoadEmotionScriptOptions {
   /**
    * 忽略浏览器模块缓存，重新拉取脚本源码。
    * 同时会把脚本内的相对 `import` 改写成带版本号的绝对 URL，
-   * 让 `./_locator.js` 这类共用子模块也一起失效。
+   * 让 `./shared.js` 这类共用子模块也一起失效。
    */
   reload?: boolean
 }
@@ -86,7 +145,7 @@ const RELATIVE_SPECIFIER_PATTERNS = [
 
 /**
  * 把相对导入改写成绝对 URL 并追加版本号。
- * 浏览器按完整 URL 缓存模块，子模块（如 `_locator.js`）不会因为父脚本 URL 变化而失效，
+ * 浏览器按完整 URL 缓存模块，子模块（如 `./shared.js`）不会因为父脚本 URL 变化而失效，
  * 只能改写说明符本身。
  */
 function rewriteRelativeSpecifiers(
