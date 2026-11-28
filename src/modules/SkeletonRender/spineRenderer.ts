@@ -16,8 +16,10 @@ import type {
 } from '@/modules/SkeletonRuntimeProvider/spineTypes';
 import { matchTexture } from './skeletonPackage';
 import type {
+  SkeletonBoneInfo,
   SkeletonInfo,
   SkeletonRenderer,
+  SkeletonSlotBounds,
   SkeletonSource,
   SkeletonVariant,
 } from './skeletonTypes';
@@ -125,6 +127,35 @@ function extractSpineVariants(
   }
 
   return variants.sort((a, b) => Number(a.name) - Number(b.name));
+}
+
+function matchesPattern(name: string, pattern: string | RegExp): boolean {
+  if (typeof pattern === 'string') {
+    return name === pattern;
+  }
+  if (pattern.global || pattern.sticky) {
+    pattern.lastIndex = 0;
+  }
+  return pattern.test(name);
+}
+
+function toBoneInfo(bone: {
+  name?: string;
+  data?: { name: string };
+  worldX: number;
+  worldY: number;
+  getWorldScaleX?(): number;
+  getWorldScaleY?(): number;
+  getWorldRotationX?(): number;
+}): SkeletonBoneInfo {
+  return {
+    name: bone.data?.name ?? bone.name ?? '',
+    x: bone.worldX,
+    y: bone.worldY,
+    scaleX: bone.getWorldScaleX?.() ?? 1,
+    scaleY: bone.getWorldScaleY?.() ?? 1,
+    rotation: bone.getWorldRotationX?.() ?? 0,
+  };
 }
 
 function extractSpineActions(data: SpineSkeletonData): string[] {
@@ -315,6 +346,97 @@ export class SpineRenderer implements SkeletonRenderer {
       x: this.bounds.x + this.bounds.width / 2,
       y: this.bounds.y + this.bounds.height * 0.08,
     };
+  }
+
+  getBone(name: string): SkeletonBoneInfo | null {
+    const bone = this.instance?.skeleton.findBone?.(name) ?? null;
+    return bone ? toBoneInfo(bone) : null;
+  }
+
+  findBones(pattern: string | RegExp): SkeletonBoneInfo[] {
+    const bones = this.instance?.skeleton.bones ?? [];
+    const matched: SkeletonBoneInfo[] = [];
+    for (const bone of bones) {
+      const name = bone.data?.name ?? bone.name ?? '';
+      if (matchesPattern(name, pattern)) {
+        matched.push(toBoneInfo(bone));
+      }
+    }
+    return matched;
+  }
+
+  findSlotBounds(pattern: string | RegExp): SkeletonSlotBounds[] {
+    const skeleton = this.instance?.skeleton;
+    const runtime = this.runtime;
+    if (!skeleton || !runtime) {
+      return [];
+    }
+
+    const results: SkeletonSlotBounds[] = [];
+    for (const slot of skeleton.slots) {
+      const slotName = slot.data?.name ?? '';
+      if (!matchesPattern(slotName, pattern)) {
+        continue;
+      }
+      if (slot.color && slot.color.a <= 0) {
+        continue;
+      }
+      const attachment = slot.getAttachment?.() ?? slot.attachment ?? null;
+      if (!attachment) {
+        continue;
+      }
+
+      let verts: Float32Array | null = null;
+      const isRegion =
+        typeof runtime.RegionAttachment === 'function' &&
+        attachment instanceof runtime.RegionAttachment;
+      const isMesh =
+        typeof runtime.MeshAttachment === 'function' &&
+        attachment instanceof runtime.MeshAttachment;
+
+      if (isRegion && typeof attachment.computeWorldVertices === 'function') {
+        verts = new Float32Array(8);
+        attachment.computeWorldVertices(slot, verts, 0, 2);
+      } else if (isMesh && typeof attachment.computeWorldVertices === 'function') {
+        const len = attachment.worldVerticesLength ?? 0;
+        if (len >= 2) {
+          verts = new Float32Array(len);
+          attachment.computeWorldVertices(slot, 0, len, verts, 0, 2);
+        }
+      }
+
+      if (!verts || verts.length < 2) {
+        continue;
+      }
+
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (let i = 0; i < verts.length; i += 2) {
+        const x = verts[i];
+        const y = verts[i + 1];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+
+      if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+        continue;
+      }
+
+      results.push({
+        name: slotName,
+        attachment: attachment.name ?? null,
+        x: minX,
+        y: minY,
+        width: maxX - minX,
+        height: maxY - minY,
+      });
+    }
+
+    return results;
   }
 
   destroy(): void {

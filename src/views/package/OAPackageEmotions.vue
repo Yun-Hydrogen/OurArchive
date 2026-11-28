@@ -28,7 +28,10 @@ const props = defineProps<{
 }>();
 
 interface EmotionStageHandle {
-  playEmotion: (emotion: PackageEmotion) => Promise<boolean>;
+  playEmotion: (
+    emotion: PackageEmotion,
+    options?: { reloadScript?: boolean }
+  ) => Promise<boolean>;
   stopEmotion: () => void;
   isReady?: boolean;
 }
@@ -143,13 +146,23 @@ async function chooseBase() {
   }
 }
 
-async function previewEmotion(emotion: PackageEmotion) {
+async function previewEmotion(emotion: PackageEmotion, reloadScript = false) {
   if (!canPlay(emotion)) {
     return;
   }
 
   activeEmotionId.value = emotion.id;
-  await stageRef.value?.playEmotion(emotion);
+  await stageRef.value?.playEmotion(emotion, { reloadScript });
+}
+
+/** 重载脚本并立即播放一次，用于调试外部脚本 */
+async function reloadEmotionScript(emotion: PackageEmotion) {
+  if (!canPlay(emotion)) {
+    return;
+  }
+
+  activeEmotionId.value = emotion.id;
+  await stageRef.value?.playEmotion(emotion, { reloadScript: true });
 }
 
 /** 只有带脚本、贴图齐全并且舞台就绪的表情才能播放 */
@@ -163,6 +176,14 @@ function previewTitle(emotion: PackageEmotion): string {
   if (!selected.value) return '先选择一个角色或骨骼';
   if (!stageReady.value) return '舞台正在载入';
   return '在舞台上播放这个表情';
+}
+
+function reloadTitle(emotion: PackageEmotion): string {
+  if (!emotion.exists) return '贴图缺失';
+  if (!emotion.hasScript) return '该表情没有脚本，无法重载';
+  if (!selected.value) return '先选择一个角色或骨骼';
+  if (!stageReady.value) return '舞台正在载入';
+  return '忽略缓存重新拉取脚本（含 _locator.js 等子模块）并重播';
 }
 
 function stopPreview() {
@@ -288,6 +309,16 @@ function stopPreview() {
               @click="previewEmotion(emotion)"
             >
               {{ activeEmotionId === emotion.id ? '重播' : '预览' }}
+            </button>
+
+            <button
+              type="button"
+              class="oa-pkg__emo__reload"
+              :disabled="!canPlay(emotion)"
+              :title="reloadTitle(emotion)"
+              @click="reloadEmotionScript(emotion)"
+            >
+              重载 JS
             </button>
           </article>
         </div>
@@ -442,7 +473,7 @@ function stopPreview() {
 
 .oa-pkg__emo {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
@@ -580,6 +611,34 @@ function stopPreview() {
 
 .oa-pkg__emo__preview:disabled {
   opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.oa-pkg__emo__reload {
+  padding: 6px 10px;
+  border: 1px dashed rgba(63, 127, 181, 0.32);
+  border-radius: 999px;
+  background: transparent;
+  color: #6e879b;
+  font-family: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.oa-pkg__emo__reload:hover:not(:disabled) {
+  border-style: solid;
+  border-color: rgba(63, 127, 181, 0.55);
+  background: rgba(226, 241, 253, 0.7);
+  color: #1769a8;
+}
+
+.oa-pkg__emo__reload:disabled {
+  opacity: 0.4;
   cursor: not-allowed;
 }
 </style>

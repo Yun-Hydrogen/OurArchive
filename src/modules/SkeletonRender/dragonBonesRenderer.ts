@@ -5,11 +5,23 @@
 import * as PIXI from 'pixi.js';
 import type { PixiArmatureDisplay, PixiFactory } from 'pixi-dragonbones-runtime';
 import type {
+  SkeletonBoneInfo,
   SkeletonInfo,
   SkeletonRenderer,
+  SkeletonSlotBounds,
   SkeletonSource,
   SkeletonVariant,
 } from './skeletonTypes';
+
+function matchesPattern(name: string, pattern: string | RegExp): boolean {
+  if (typeof pattern === 'string') {
+    return name === pattern;
+  }
+  if (pattern.global || pattern.sticky) {
+    pattern.lastIndex = 0;
+  }
+  return pattern.test(name);
+}
 
 type DragonBonesModule = typeof import('pixi-dragonbones-runtime');
 
@@ -163,6 +175,101 @@ export class DragonBonesRenderer implements SkeletonRenderer {
     }
     const bounds = this.getBounds();
     return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height * 0.08 };
+  }
+
+  getBone(name: string): SkeletonBoneInfo | null {
+    const bone = this.display?.armature.getBone(name) ?? null;
+    if (!bone) {
+      return null;
+    }
+    bone.updateGlobalTransform();
+    return {
+      name: bone.name,
+      x: bone.global.x,
+      y: bone.global.y,
+      scaleX: bone.global.scaleX,
+      scaleY: bone.global.scaleY,
+      rotation: (bone.global.rotation * 180) / Math.PI,
+    };
+  }
+
+  findBones(pattern: string | RegExp): SkeletonBoneInfo[] {
+    const bones = this.display?.armature.getBones() ?? [];
+    const matched: SkeletonBoneInfo[] = [];
+    for (const bone of bones) {
+      if (!matchesPattern(bone.name, pattern)) {
+        continue;
+      }
+      bone.updateGlobalTransform();
+      matched.push({
+        name: bone.name,
+        x: bone.global.x,
+        y: bone.global.y,
+        scaleX: bone.global.scaleX,
+        scaleY: bone.global.scaleY,
+        rotation: (bone.global.rotation * 180) / Math.PI,
+      });
+    }
+    return matched;
+  }
+
+  findSlotBounds(pattern: string | RegExp): SkeletonSlotBounds[] {
+    const slots = this.display?.armature.getSlots() ?? [];
+    const results: SkeletonSlotBounds[] = [];
+    const corner = new PIXI.Point();
+
+    for (const slot of slots) {
+      if (!matchesPattern(slot.name, pattern) || !slot.visible) {
+        continue;
+      }
+      const display = slot.display as PIXI.DisplayObject | null;
+      if (!display || !display.visible || display.alpha <= 0) {
+        continue;
+      }
+      if ('texture' in display && !(display as PIXI.Sprite).texture) {
+        continue;
+      }
+
+      display.transform.updateLocalTransform();
+      const local = display.getLocalBounds();
+      if (local.width <= 0 || local.height <= 0) {
+        continue;
+      }
+
+      const matrix = display.localTransform;
+      const xs = [local.x, local.x + local.width];
+      const ys = [local.y, local.y + local.height];
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+
+      for (const lx of xs) {
+        for (const ly of ys) {
+          corner.set(lx, ly);
+          matrix.apply(corner, corner);
+          if (corner.x < minX) minX = corner.x;
+          if (corner.x > maxX) maxX = corner.x;
+          if (corner.y < minY) minY = corner.y;
+          if (corner.y > maxY) maxY = corner.y;
+        }
+      }
+
+      if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+        continue;
+      }
+
+      results.push({
+        name: slot.name,
+        attachment: null,
+        x: minX,
+        y: minY,
+        width: maxX - minX,
+        height: maxY - minY,
+      });
+    }
+
+    return results;
   }
 
   destroy(): void {

@@ -38,6 +38,9 @@ getVariants(): SkeletonVariant[]
 getBounds(): PIXI.Rectangle
 getMountRoot(): PIXI.Container
 getHeadAnchor(): { x: number; y: number }
+getBone(name): SkeletonBoneInfo | null
+findBones(pattern): SkeletonBoneInfo[]
+findSlotBounds(pattern): SkeletonSlotBounds[]
 destroy(): void
 ```
 
@@ -63,6 +66,7 @@ destroy(): void
 5. 对外暴露：
    - `getMountRoot()`、`getHeadAnchor()`、`getDesignUnit()`；
    - `getOverlayRoot()`、`getHeadGlobalAnchor()`、`getDesignScale()`；
+   - `getCharacterFrame()`、`getBone()`、`findBones()`、`findSlotBounds()`；
    - `invalidate()`。
 
 ### `SpineRenderer`（`spineRenderer.ts`）

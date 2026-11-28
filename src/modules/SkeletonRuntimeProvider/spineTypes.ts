@@ -7,9 +7,13 @@
 import type { Container } from 'pixi.js';
 
 export interface SpineBone {
-  name: string;
+  name?: string;
+  data?: { name: string };
   worldX: number;
   worldY: number;
+  getWorldRotationX?(): number;
+  getWorldScaleX?(): number;
+  getWorldScaleY?(): number;
 }
 
 export interface SpineBounds {
@@ -37,6 +41,8 @@ export interface SpineSkin {
 
 export interface SpineAttachment {
   name: string | null;
+  worldVerticesLength?: number;
+  computeWorldVertices?(...args: unknown[]): void;
 }
 
 export interface SpineSlot {
@@ -44,6 +50,7 @@ export interface SpineSlot {
   attachment?: SpineAttachment | null;
   getAttachment?(): SpineAttachment | null;
   bone?: SpineBone | null;
+  color?: { a: number };
   data?: { name?: string | null } | null;
 }
 
@@ -118,4 +125,6 @@ export interface SpinePixiRuntime {
   AnimationState: new (data: unknown) => SpineAnimationState;
   Physics: { update: unknown };
   AttachmentTimeline: new (...args: unknown[]) => SpineTimeline;
+  RegionAttachment?: new (...args: unknown[]) => unknown;
+  MeshAttachment?: new (...args: unknown[]) => unknown;
 }
