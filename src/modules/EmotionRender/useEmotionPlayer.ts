@@ -88,7 +88,9 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 
 /**
  * 在骨架舞台上播放资源包表情。
- * 有脚本时执行包内脚本，没有脚本时退化为「贴图依次浮现再上飘」的默认动画。
+ * 表情的表现完全由资源包脚本决定（宿主不再提供内置兜底动画），
+ * 同时给脚本两份容器：`container`（头顶锚点 + 540×1012 设计像素）、
+ * `localContainer`（与角色本地坐标系 1:1，可配合骨骼/插槽查询原语使用）。
  */
 export function useEmotionPlayer(stage: EmotionStageAccess) {
   const { config } = useGlobalConfig()
