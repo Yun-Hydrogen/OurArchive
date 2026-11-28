@@ -1,13 +1,13 @@
 # SkeletonPreviewView — 立绘骨骼预览：Spine / DragonBones 两段式载入
 
 > 路由：`/tools/skeleton`
-> 源码：`src/views/SkeletonPreviewView.vue`
+> 源码：`src/views/tools/SkeletonPreviewView.vue`
 
 ## 关联文件
 
 | 文件 | 作用 |
 | --- | --- |
-| `src/views/SkeletonPreviewView.vue` | 预览页外壳：文件选择 / 自动装配状态机、页头参数解析与定向返回 |
+| `src/views/tools/SkeletonPreviewView.vue` | 预览页外壳：文件选择 / 自动装配状态机、页头参数解析与定向返回 |
 | `src/modules/SkeletonRender/OASpineUploader.vue` | 手动选择或拖拽 Spine / DragonBones 文件 |
 | `src/modules/SkeletonRender/OASpineViewer.vue` | 渲染舞台宿主、差分 / 动作 / 缩放 |
 | `src/modules/SkeletonRender/skeletonPackage.ts` | 文件识别、类型判断、资源包自动装配 |

@@ -1,5 +1,5 @@
 import { onBeforeUnmount, ref } from 'vue';
-import { SPLASH_SOUND_VOLUME } from '@/views/splashTiming';
+import { SPLASH_SOUND_VOLUME } from './splashTiming';
 
 export interface SplashAudioOptions {
   /** 音量，范围 0-1 */

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { ToolArtVariant } from '@/views/tools';
+import type { ToolArtVariant } from './tools';
 
 const props = defineProps<{
   variant: ToolArtVariant;

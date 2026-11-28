@@ -62,12 +62,14 @@ emotions:
 | `export` | 否 | 脚本导出名；缺省为 `id` |
 | `duration` | 否 | 动画时长（秒），脚本没返回 Promise 时用它决定自动清理时机 |
 | `loop` | 否 | 是否循环；循环表情不会自动停止 |
+| `sound` | 否 | 音效相对路径（如 `sounds/sfx_emoticon_motion_heart.wav`）；必须显式声明，服务端不进行任何基于 ID 的自动识别或文件名推导回退；未配置或文件不存在时不播放音效 |
 
 约定：
 
 - **一条表情一个脚本**，命名与 `id` 一致（`heart` → `scripts/heart.js`），便于按表情维护。
-- 早期版本支持过顶层 `script:`（整包共用入口）、`motion:`（旧 motion JSON）与 `sound:` / `entry:`；
+- 早期版本支持过顶层 `script:`（整包共用入口）、`motion:`（旧 motion JSON）与 `entry:`；
   这些字段已经从默认包里移除，新资源包不要再使用。
+- **音效不自动回退**：服务端不会自动扫描或隐式识别类似 `sounds/sfx_emoticon_motion_${id}.wav` 的音效文件。表情若需要音效，必须在 `emotions.yml` 中显式指定 `sound:` 字段。
 
 格式与大小限制：
 
@@ -85,15 +87,15 @@ emotions:
 export function heart(ctx) {
   const { PIXI, container, textures, gsap, audio } = ctx;
 
-  // 气泡宽 = 0.38 × 540 设计像素，任何角色上比例一致
-  const balloonScale = (0.38 * 540) / textures['emoicon_balloon_n.png'].width;
+  // 气泡宽 = 0.25 × 540 设计像素，任何角色上比例一致
+  const balloonScale = (0.25 * 540) / textures['emoicon_balloon_n.png'].width;
   const balloonWidth = textures['emoicon_balloon_n.png'].width * balloonScale;
   const balloonHeight = textures['emoicon_balloon_n.png'].height * balloonScale;
 
   // 容器原点就是头顶锚点：用「气泡宽」为单位定位到角色左上方
   const balloon = new PIXI.Sprite(textures['emoicon_balloon_n.png']);
   balloon.anchor.set(1, 1);
-  balloon.position.set(balloonWidth * -0.7, balloonWidth * 0.35);
+  balloon.position.set(balloonWidth * -1.2, balloonWidth * 0.7);
   balloon.scale.set(balloonScale);
   container.addChild(balloon);
 
@@ -105,22 +107,18 @@ export function heart(ctx) {
     balloon.x - balloonWidth * 0.52,
     balloon.y - balloonHeight * 0.5
   );
-  heart.scale.set(0.001);
+  heart.scale.set(heartScale);
   container.addChild(heart);
 
   audio.play();
 
+  // 心跳式缩放：大 → 原尺寸 → 略大，然后一起淡出（对齐 BA-Story 的 Heart）
   const timeline = gsap.timeline();
   timeline
-    .to(balloon, { alpha: 1, duration: 0.14 }, 0)
-    .to(heart, { alpha: 1, duration: 0.12 }, 0.06)
-    .to(heart.scale, {
-      x: heartScale,
-      y: heartScale,
-      duration: 0.28,
-      ease: 'elastic.out(1, 0.5)',
-    }, 0.06)
-    .to([balloon, heart], { alpha: 0, duration: 0.32 }, 0.92);
+    .to(heart.scale, { x: heartScale * 1.2, y: heartScale * 1.3, duration: 0.25 }, 0)
+    .to(heart.scale, { x: heartScale, y: heartScale, duration: 0.25 }, 0.25)
+    .to(heart.scale, { x: heartScale * 1.1, y: heartScale * 1.2, duration: 0.25 }, 0.5)
+    .to([balloon, heart], { alpha: 0, duration: 0.2 }, 0.75);
 
   // 返回清理函数；切换表情 / 卸载组件时调用
   return () => timeline.kill();
@@ -162,7 +160,7 @@ export function heart(ctx) {
 - 贴图尺寸一律按设计框换算，不要写死缩放：
 
 ```js
-const scale = (0.38 * 540) / texture.width; // 显示宽度 = 0.38 × 540 设计像素
+const scale = (0.25 * 540) / texture.width; // 显示宽度 = 0.25 × 540 设计像素
 ```
 
 - 子元素之间推荐用「父元素显示宽 / 高」做单位，这样父元素换尺寸时不会错位：

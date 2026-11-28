@@ -1,15 +1,15 @@
 # HomeView — 主界面：模式卡叠放切换、功能卡导航与卡片进退场动效
 
 > 路由：`/home`
-> 源码：`src/views/HomeView.vue`、`src/views/homeMenu.ts`、`src/views/OACardArt.vue`
+> 源码：`src/views/home/HomeView.vue`、`src/views/home/homeMenu.ts`、`src/views/home/OACardArt.vue`
 
 ## 关联文件
 
 | 文件 | 作用 |
 | --- | --- |
-| `src/views/HomeView.vue` | 主界面：双列网格布局、左侧模式叠卡、右侧功能卡、进退场动画与时序 |
-| `src/views/homeMenu.ts` | `HOME_MENU`：主页入口数据源（标题、副标题、插画变体、目标路由） |
-| `src/views/OACardArt.vue` | 内联 SVG 插画组件，按 variant 选图 |
+| `src/views/home/HomeView.vue` | 主界面：双列网格布局、左侧模式叠卡、右侧功能卡、进退场动画与时序 |
+| `src/views/home/homeMenu.ts` | `HOME_MENU`：主页入口数据源（标题、副标题、插画变体、目标路由） |
+| `src/views/home/OACardArt.vue` | 内联 SVG 插画组件，按 variant 选图 |
 | `src/modules/Shell/shellTiming.ts` | `SHELL_TIMING`：卡片入场基准延时与离场等待常量 |
 | `src/modules/AudioPlayer/useBackgroundMusic.ts` | 全局 BGM 单例：`ensurePlaying()` 维持播放 |
 | `src/modules/ConfigProvider/useGlobalConfig.ts` | 全局配置拉取：`fetchConfig()` |

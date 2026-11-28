@@ -36,8 +36,13 @@ OurArchive/
 │   ├── App.vue             # 应用根组件（外壳挂载点）
 │   ├── style.css           # 全局变量与重置
 │   ├── utils/              # format.ts / reactivity.ts（纯函数）
-│   ├── views/              # 7 个页面 + 页面私有件
-│   │   └── package/        # 资源包页私有件（同页私有件 > 5 个才开子目录）
+│   ├── views/              # 页面按功能文件夹组织
+│   │   ├── splash/         # 启动页私有件
+│   │   ├── home/           # 主界面私有件
+│   │   ├── resources/      # 资源管理主视图私有件
+│   │   ├── package/        # 资源包详情页私有件
+│   │   ├── character/      # 角色详情页私有件
+│   │   └── tools/          # 工具箱与立绘预览私有件
 │   └── modules/            # 13 个功能模块（见下）
 ├── dist/                   # 构建产物：client/（Vite）+ server/（tsup）
 └── scripts/                # 打包脚本与启动脚本（package.js / bat / sh）
@@ -72,13 +77,13 @@ OurArchive/
 
 | 路由 | 页面 | 说明 |
 | --- | --- | --- |
-| `/` | `SplashView.vue` | 入口闸门：白屏引导 → banner → TOUCH TO START |
-| `/home` | `HomeView.vue` | 主界面卡片 |
-| `/tools` | `ToolsView.vue` | 工具入口 |
-| `/tools/skeleton` | `SkeletonPreviewView.vue` | 立绘骨骼预览 |
-| `/resources` | `ResourcesView.vue` | 资源管理（资源包 / 工程 / 存档 / 插件） |
+| `/` | `views/splash/SplashView.vue` | 入口闸门：白屏引导 → banner → TOUCH TO START |
+| `/home` | `views/home/HomeView.vue` | 主界面卡片 |
+| `/tools` | `views/tools/ToolsView.vue` | 工具入口 |
+| `/tools/skeleton` | `views/tools/SkeletonPreviewView.vue` | 立绘骨骼预览 |
+| `/resources` | `views/resources/ResourcesView.vue` | 资源管理（资源包 / 工程 / 存档 / 插件） |
 | `/resources/:packageId` | `views/package/PackageView.vue` | 资源包详情（6 个内容分类） |
-| `/resources/:packageId/character/:nameId` | `PackageCharacterView.vue` | 角色详情 |
+| `/resources/:packageId/character/:nameId` | `views/character/PackageCharacterView.vue` | 角色详情 |
 
 除 `/` 之外的路由都在入口闸门之后（内存态 `isUnlocked`，刷新或直接输入地址会被 `replace` 回 `/`）。
 

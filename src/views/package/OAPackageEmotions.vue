@@ -276,15 +276,7 @@ function stopPreview() {
               <div class="oa-pkg__emo__meta">
                 <code>{{ emotion.id }}</code>
                 <span v-if="!emotion.exists" class="oa-pkg__emo__miss">贴图缺失</span>
-                <a
-                  v-if="emotion.hasScript"
-                  class="oa-pkg__emo__script"
-                  :href="emotion.scriptUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  查看脚本
-                </a>
+
               </div>
             </div>
 
@@ -558,11 +550,6 @@ function stopPreview() {
 
 .oa-pkg__emo__miss {
   color: #b45c15;
-}
-
-.oa-pkg__emo__script {
-  color: #3f7fb5;
-  text-decoration: none;
 }
 
 .oa-pkg__emo__script:hover {

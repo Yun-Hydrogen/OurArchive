@@ -7,13 +7,13 @@
 
 | 路由 | 页面 | 状态 |
 | --- | --- | --- |
-| `/` | `views/SplashView.vue` | ✅ |
-| `/home` | `views/HomeView.vue` | 🟡 两个业务入口未接 |
-| `/tools` | `views/ToolsView.vue` | ✅ |
-| `/tools/skeleton` | `views/SkeletonPreviewView.vue` | ✅ |
-| `/resources` | `views/ResourcesView.vue` | 🟡 4 个标签里 3 个是占位 |
+| `/` | `views/splash/SplashView.vue` | ✅ |
+| `/home` | `views/home/HomeView.vue` | 🟡 两个业务入口未接 |
+| `/tools` | `views/tools/ToolsView.vue` | ✅ |
+| `/tools/skeleton` | `views/tools/SkeletonPreviewView.vue` | ✅ |
+| `/resources` | `views/resources/ResourcesView.vue` | 🟡 4 个标签里 3 个是占位 |
 | `/resources/:packageId` | `views/package/PackageView.vue` | ✅（Popups 分类仍是占位） |
-| `/resources/:packageId/character/:nameId` | `views/PackageCharacterView.vue` | ✅ |
+| `/resources/:packageId/character/:nameId` | `views/character/PackageCharacterView.vue` | ✅ |
 
 ## 启动画面（`/`）
 

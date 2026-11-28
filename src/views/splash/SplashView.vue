@@ -2,13 +2,13 @@
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAppShell } from '@/modules/Shell/useAppShell';
-import { useBannerSequence } from '@/views/useBannerSequence';
+import { useBannerSequence } from './useBannerSequence';
 import { useBackgroundMusic } from '@/modules/AudioPlayer/useBackgroundMusic';
-import { useSplashAudio } from '@/views/useSplashAudio';
+import { useSplashAudio } from './useSplashAudio';
 import { useGlobalConfig } from '@/modules/ConfigProvider/useGlobalConfig';
 import titleSoundUrl from '@resources/OurArchive/sound.wav?url';
 import { ROUTE_NAMES } from '@/modules/ViewsManager/routes';
-import { SPLASH_TIMING } from '@/views/splashTiming';
+import { SPLASH_TIMING } from './splashTiming';
 import { unlockApp } from '@/modules/ViewsManager/access';
 
 const router = useRouter();
@@ -66,7 +66,7 @@ onMounted(() => {
   void fetchConfig();
   preload();
   // 提前拉取主界面 chunk，跳转时不必等动态加载
-  void import('@/views/HomeView.vue');
+  void import('@/views/home/HomeView.vue');
 });
 </script>
 

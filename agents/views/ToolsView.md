@@ -1,15 +1,15 @@
 # ToolsView — 工具导航页：更多功能与扩展工具卡片列表
 
 > 路由：`/tools`
-> 源码：`src/views/ToolsView.vue`、`src/views/tools.ts`、`src/views/OAToolArt.vue`
+> 源码：`src/views/tools/ToolsView.vue`、`src/views/tools/tools.ts`、`src/views/tools/OAToolArt.vue`
 
 ## 关联文件
 
 | 文件 | 作用 |
 | --- | --- |
-| `src/views/ToolsView.vue` | 工具页组件：统一页头、工具卡片自适应网格、定向离场动效 |
-| `src/views/tools.ts` | `TOOL_ENTRIES`：工具列表配置（id、title、subtitle、art、route） |
-| `src/views/OAToolArt.vue` | 内联 SVG 插画组件，按 variant 选图 |
+| `src/views/tools/ToolsView.vue` | 工具页组件：统一页头、工具卡片自适应网格、定向离场动效 |
+| `src/views/tools/tools.ts` | `TOOL_ENTRIES`：工具列表配置（id、title、subtitle、art、route） |
+| `src/views/tools/OAToolArt.vue` | 内联 SVG 插画组件，按 variant 选图 |
 | `src/modules/ViewsManager/OAPageHeader.vue` | 统一通用页头：标题、副标题、返回主界面按钮 |
 | `src/modules/ViewsManager/routes.ts` | `ROUTE_NAMES`：工具路由（`tools` / `skeletonPreview` / `home`） |
 | `src/modules/Shell/shellTiming.ts` | `SHELL_TIMING`：卡片离场时长与等待延时常量 |
@@ -63,7 +63,7 @@
 - 进退场动画必须挂在 `.oa-slot` 层，保证卡片内部的 hover 浮动与 focus 环不被动画 `transform` 冲刷覆盖，见 [NeedNotice](../NeedNotice.md) 条目 29。
 - 离场跳转必须等待 `SHELL_TIMING.cardsExitWait`（320ms）动画播完后再调用 `router.push`，严禁直接跳转，见 [NeedNotice](../NeedNotice.md) 条目 33。
 - 组件卸载时（`onBeforeUnmount`）必须清理 `enterTimer` 和 `leaveTimer`，防止快速切换导致未决定时器触发内存泄漏或幽灵跳转。
-- 新增工具卡片应仅在 `src/views/tools.ts` 中注册 `ToolEntry` 并在 `router.ts` 中登记路由，不要直接修改页面模板。
+- 新增工具卡片应仅在 `src/views/tools/tools.ts` 中注册 `ToolEntry` 并在 `router.ts` 中登记路由，不要直接修改页面模板。
 
 ## 相关文档
 

@@ -1,15 +1,15 @@
 # ResourcesView — 资源管理：资源包/工程/存档/插件列表与索引扫描
 
 > 路由：`/resources`
-> 源码：`src/views/ResourcesView.vue`、`src/views/OAPackageCard.vue`
+> 源码：`src/views/resources/ResourcesView.vue`、`src/views/resources/OAPackageCard.vue`
 
 ## 关联文件
 
 | 文件 | 作用 |
 | --- | --- |
-| `src/views/ResourcesView.vue` | 资源管理单容器视图：标题区（OAPageHeader）、一级选项卡（`TABS`）、分类胶囊 + 排序 / 视图工具、内容区（网格 / 列表 / 三个占位面板）与底部状态栏 |
-| `src/views/OAPackageCard.vue` | 资源包卡片：标题 + 作者 + 定高资源清单 + 「详细信息 / 管理」两个动作（不再整卡可点） |
-| `src/views/OAPackageDetailDialog.vue` | 资源包「详细信息」弹窗：描述、作者 / 更新时间 / 资源总数 / 分类数、分类明细表与解析异常提示 |
+| `src/views/resources/ResourcesView.vue` | 资源管理单容器视图：标题区（OAPageHeader）、一级选项卡（`TABS`）、分类胶囊 + 排序 / 视图工具、内容区（网格 / 列表 / 三个占位面板）与底部状态栏 |
+| `src/views/resources/OAPackageCard.vue` | 资源包卡片：标题 + 作者 + 定高资源清单 + 「详细信息 / 管理」两个动作（不再整卡可点） |
+| `src/views/resources/OAPackageDetailDialog.vue` | 资源包「详细信息」弹窗：描述、作者 / 更新时间 / 资源总数 / 分类数、分类明细表与解析异常提示 |
 | `src/modules/PackageProvider/useResourcePackages.ts` | 资源包列表索引状态管理（`packages`、`resourcesDir`、`loading`、`refresh`） |
 | `src/modules/ViewsManager/OAPageHeader.vue` | 通用统一页头组件：标题、副标题、返回主界面按钮、`#actions` 插槽 |
 | `src/modules/ViewsManager/useEnterAnimation.ts` | 页面入场动画控制：等待扫描就绪后再播卡片入场 |

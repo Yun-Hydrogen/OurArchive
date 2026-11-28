@@ -36,7 +36,7 @@
 
 ## 01 · 音频必须由真实用户手势触发
 
-- **位置**：`views/SplashView.vue`、`views/useSplashAudio.ts`、`modules/AudioPlayer/useBackgroundMusic.ts`
+- **位置**：`views/splash/SplashView.vue`、`views/splash/useSplashAudio.ts`、`modules/AudioPlayer/useBackgroundMusic.ts`
 - **表现**：`main_bgm` 与标题音效的 `play()` 直接抛 `NotAllowedError`，控制台报自动播放被拒，首屏静音。
 - **解决方案**：首屏必须有白屏引导层，`handleStart()` 在**点击回调里**才解除音频锁定并播放；`useSplashAudio.play()` 内部 `try/catch` 返回 `boolean`，失败不抛错。
 - **原理**：Chrome / Safari 的 autoplay policy 要求媒体播放发生在「用户激活」（user activation）期间或其后续任务里；页面加载时的 `play()` 一律拒绝。
@@ -63,7 +63,7 @@
 
 ## 04 · 入场动画用 `backwards`，不要用 `both`
 
-- **位置**：`views/SplashView.vue`（`.splash-legal`）
+- **位置**：`views/splash/SplashView.vue`（`.splash-legal`）
 - **表现**：版权文字入场正常，但离场时「向下飞出」完全不动，直接消失。
 - **解决方案**：`animation-fill-mode: backwards`。
 - **原理**：离场是用 `transition` 改 `opacity` + `translateY`；`animation-fill-mode: both` 会把入场动画的**末帧永久锁定**在元素上，而 CSS 动画的优交还属性。
@@ -298,7 +298,7 @@
 
 ## 29 · 叠卡位移挂在 `.oa-slot`，不要挂在 `.oa-card`
 
-- **位置**：`views/HomeView.vue`
+- **位置**：`views/home/HomeView.vue`
 - **表现**：hover 或叠卡切换时卡片「弹回原位」，叠卡层级视觉错乱。
 - **解决方案**：所有位移 / 缩放 / 入场动画都落在 `.oa-slot` 这一层；`.oa-card` 自身不带任何 `transform`。
 - **原理**：`transform` 是替换而不是叠加，`.oa-card` 上任何位移都会覆盖叠卡的 `translateX(var(--peek-x))`。
@@ -307,7 +307,7 @@
 
 ## 30 · `--peek-s` 必须写进关键帧的尾帧
 
-- **位置**：`views/HomeView.vue`、`views/ToolsView.vue`、`views/ResourcesView.vue`
+- **位置**：`views/home/HomeView.vue`、`views/tools/ToolsView.vue`、`views/resources/ResourcesView.vue`
 - **表现**：入场动画结束的瞬间，被压住的卡「弹一下」再回位，看起来像重绘。
 - **解决方案**：入场 / 离场关键帧首尾都写 `translateX(var(--peek-x)) scale(var(--peek-s, 1) * k)`。
 - **原理**：关键帧若只写 `scale(k)`，末帧就是 `scale(1)`；动画结束移除 class 后元素回到 `scale(.98)`，产生跳变。
@@ -316,7 +316,7 @@
 
 ## 31 · `--enter-delay` 只能写在 `animation-delay`
 
-- **位置**：`views/HomeView.vue`
+- **位置**：`views/home/HomeView.vue`
 - **表现**：入场没问题，但之后每次切换叠卡都变慢。
 - **解决方案**：只用于 `animation-delay`，**不要**写成 `.oa-slot` 的 `transition-delay`。
 - **原理**：`transition-delay` 会作用于该元素之后**所有**的 transition，包括叠卡切换。
@@ -325,7 +325,7 @@
 
 ## 32 · 被压住的卡不能 `pointer-events: none` 或提高 `z-index`
 
-- **位置**：`views/HomeView.vue`
+- **位置**：`views/home/HomeView.vue`
 - **表现**：点右侧露出的窄边无法切换卡片，所有点击都落到前景卡。
 - **解决方案**：命中区完全依赖 `z-index` 分层（`.is-active` 为 2，其余 1），不额外禁用指针事件。
 - **原理**：窄边属于被压住的卡，一旦禁用指针事件或抬高层级，点击就被前景卡吃掉。
@@ -334,7 +334,7 @@
 
 ## 33 · 离场要先播完再 `router.push`
 
-- **位置**：`views/HomeView.vue`、`views/ToolsView.vue`、`views/ResourcesView.vue`
+- **位置**：`views/home/HomeView.vue`、`views/tools/ToolsView.vue`、`views/resources/ResourcesView.vue`
 - **表现**：点入口时卡片飞到一半就被切断，或者根本没看到动画。
 - **解决方案**：先置 `isLeaving = true` 播 `oa-slot-out` / `oa-card-out`，等 `SHELL_TIMING.cardsExitWait`（320ms）再真正跳路由。
 - **原理**：没有跨路由过渡容器（不是 `<Transition>` 包裹的 router-view），组件卸载即停止绘制，晚跳才能看到完整动画。等待时长必须略大于「`cardsExit`(260ms) + 最大错峰延迟」。
@@ -343,7 +343,7 @@
 
 ## 34 · `.oa-slot` 常驻 `translateZ(0)`
 
-- **位置**：`views/HomeView.vue`
+- **位置**：`views/home/HomeView.vue`
 - **表现**：入场动画结束、class 被移除时卡片闪一下，字体抗锯齿也变了。
 - **解决方案**：`.oa-slot` 常驻 `transform: translateZ(0)` 与 `-webkit-font-smoothing: antialiased`。
 - **原理**：动画结束后浏览器会回收临时的合成层，重新走一次光栅化与字体抗锯齿策略。
@@ -675,6 +675,24 @@
 - **原理**：表情的表现完全属于资源包内容，宿主内置一套动画等于维护两套真源；一个表情想动就得有脚本，责任边界清晰。
 - **效果**：表情列表的正确性一目了然——「无脚本」就是没做完。
 - **备注**：`duration` 仍保留，用于脚本没返回 Promise 时决定自动清理时机，不要一起删掉。
+
+---
+
+## 70 · 表情动画一律照 BA-Story 的时间线写，别自己编
+
+- **位置**：`resources/*/emotions/scripts/*.js`（19 个表情脚本全部）
+- **表现**：汗滴先淡入再淡出、两滴大小不一；惊讶是 `back.out` 弹出 + `bounce` 落地、问号没有压扁也不左移；蒸汽/叹气是「两团同时膨胀」而不是「先后两帧」……单独看都「像」，但节奏和 BA 完全不同。
+- **解决方案**：逐条照 `BA-Story/player-lib/layers/characterLayer/emotionPlayer.ts` 的同名方法搬，并在脚本注释里标出对应的 BA 字段。
+  - 基准缩放统一用 BA 的 `getRelativeScale`：`scale = 比例 * 540 / texture.width`。
+  - 子元素之间的位置/位移用**显示宽**做单位（BA 的 `calcRelativePosition` 就是 `parent.width * 相对值`）。
+  - BA 里写死绝对缩放的（Steam / Sigh / Tear / Zzz，以及 Dot / Upset / Bulb 完全不缩放）就照搬绝对值，不要再乘 `options.scale`——那几处 BA 的 `options.scale` 是死参数。
+  - 时间轴结构（谁先谁后、停留多久、淡入淡出有无）必须一致；BA 大量表情**没有淡入**，一上来就可见。
+- **原理**：BA 的观感来自「起始就可见 + 只用尺寸/位移演出 + 帧级精确的先后顺序」。加淡入淡出、换成 `back/bounce/elastic` 缓动，节奏会整体走样。
+- **效果**：19 个表情与 BA-Story 的道具、节奏一致（`duration` 同步按 BA 总时长改写）。
+- **备注**：
+  - BA 的 `startPositionOffset` 是骨骼原点坐标系，我们挂在头顶锚点上，所以**位置仍需按贴图单独调**（`ORIGIN` 常量），但动画部分不要动。
+  - BA 的 `imgSetting.angles`（Surprise）声明了却没被代码使用，惊讶不要加旋转。
+  - `duration` 只用于宿主自动清理，必须覆盖脚本真实总时长，否则会被提前掐断。
 
 ---
 ## 维护约定

@@ -11,9 +11,9 @@
 
 | 位置 | 约定 | 示例 |
 | --- | --- | --- |
-| 页面 | `views/<Name>View.vue` | `src/views/ResourcesView.vue` |
-| 页面子目录 | 同一页私有件 **> 5 个**才开 `views/<topic>/` | `src/views/package/PackageView.vue` + `OAPackage*.vue` |
-| 页面私有件 | `views/<topic>.ts` / `views/OA<Name>.vue`，**不立模块** | `views/splashTiming.ts`、`views/OAToolArt.vue` |
+| 页面 | `views/<feature>/<Name>View.vue` | `src/views/resources/ResourcesView.vue` |
+| 页面目录 | 按功能域命名文件夹，聚合相关组件、配置与逻辑 | `src/views/package/`、`src/views/splash/` 等 |
+| 页面私有件 | `views/<feature>/<topic>.ts` / `views/<feature>/OA<Name>.vue`，**不立模块** | `views/splash/splashTiming.ts`、`views/tools/OAToolArt.vue` |
 | 页面级样式 | 页面块样式可 `unscoped` 单独成文件，供同页多个组件共用 | `views/package/package.css`（`oa-pkg*`） |
 | 功能模块 | `modules/<Domain>/`，一个模块只干一件事 | `modules/PackageProvider/` |
 | 模块组件 | `modules/<Domain>/OA<Name>.vue` | `modules/SkeletonRender/OASpineViewer.vue` |

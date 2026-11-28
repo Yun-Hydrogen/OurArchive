@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import OAToolArt from '@/views/OAToolArt.vue';
+import OAToolArt from './OAToolArt.vue';
 import OAPageHeader from '@/modules/ViewsManager/OAPageHeader.vue';
 import { ROUTE_NAMES } from '@/modules/ViewsManager/routes';
-import { TOOL_ENTRIES, type ToolEntry } from '@/views/tools';
+import { TOOL_ENTRIES, type ToolEntry } from './tools';
 import { SHELL_TIMING } from '@/modules/Shell/shellTiming';
 
 const router = useRouter();

@@ -1,16 +1,16 @@
 # SplashView — 启动页：白屏手势引导、标题音效与 BGM 淡入、TOUCH TO START 入口
 
 > 路由：`/`
-> 源码：`src/views/SplashView.vue`、`src/views/splashTiming.ts`、`src/views/useBannerSequence.ts`、`src/views/useSplashAudio.ts`
+> 源码：`src/views/splash/SplashView.vue`、`src/views/splash/splashTiming.ts`、`src/views/splash/useBannerSequence.ts`、`src/views/splash/useSplashAudio.ts`
 
 ## 关联文件
 
 | 文件 | 作用 |
 | --- | --- |
-| `src/views/SplashView.vue` | 启动页：白屏引导遮罩、TOUCH TO START 悬浮按钮、底部法律声明 |
-| `src/views/splashTiming.ts` | `SPLASH_TIMING` 与 `SPLASH_SOUND_VOLUME`：启动时序与音量常量 |
-| `src/views/useBannerSequence.ts` | 横幅入场阶段状态机（`idle` → `animating` → `ready`） |
-| `src/views/useSplashAudio.ts` | 标题单次音效加载、自动播放拦截捕获与淡入播放器 |
+| `src/views/splash/SplashView.vue` | 启动页：白屏引导遮罩、TOUCH TO START 悬浮按钮、底部法律声明 |
+| `src/views/splash/splashTiming.ts` | `SPLASH_TIMING` 与 `SPLASH_SOUND_VOLUME`：启动时序与音量常量 |
+| `src/views/splash/useBannerSequence.ts` | 横幅入场阶段状态机（`idle` → `animating` → `ready`） |
+| `src/views/splash/useSplashAudio.ts` | 标题单次音效加载、自动播放拦截捕获与淡入播放器 |
 | `src/modules/ViewsManager/access.ts` | 内存入口闸门：`unlockApp()` |
 | `src/modules/ViewsManager/routes.ts` | `ROUTE_NAMES.home` 目标路由名 |
 | `src/modules/Shell/useAppShell.ts` | 外壳状态机：`gatePassed`、`enterHome()`、`markGatePassed()`、`playBannerAnimation()` |

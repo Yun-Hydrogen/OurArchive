@@ -13,7 +13,7 @@ src/
 ├── style.css           # 全局变量与重置
 ├── utils/              # 纯函数：format.ts / reactivity.ts
 ├── modules/            # 13 个功能模块（见下表）
-└── views/              # 7 个页面 + 页面私有件（package/ 是资源包页的子目录）
+└── views/              # 7 个页面按功能目录组织（splash/、home/、resources/、package/、character/、tools/）
 ```
 
 ## 通用文档
@@ -52,13 +52,13 @@ src/
 
 | 路由 | 页面 | 文档 |
 | --- | --- | --- |
-| `/` | `SplashView.vue` | [SplashView.md](./views/SplashView.md) |
-| `/home` | `HomeView.vue` | [HomeView.md](./views/HomeView.md) |
-| `/tools` | `ToolsView.vue` | [ToolsView.md](./views/ToolsView.md) |
-| `/tools/skeleton` | `SkeletonPreviewView.vue` | [SkeletonPreviewView.md](./views/SkeletonPreviewView.md) |
-| `/resources` | `ResourcesView.vue` | [ResourcesView.md](./views/ResourcesView.md) |
+| `/` | `views/splash/SplashView.vue` | [SplashView.md](./views/SplashView.md) |
+| `/home` | `views/home/HomeView.vue` | [HomeView.md](./views/HomeView.md) |
+| `/tools` | `views/tools/ToolsView.vue` | [ToolsView.md](./views/ToolsView.md) |
+| `/tools/skeleton` | `views/tools/SkeletonPreviewView.vue` | [SkeletonPreviewView.md](./views/SkeletonPreviewView.md) |
+| `/resources` | `views/resources/ResourcesView.vue` | [ResourcesView.md](./views/ResourcesView.md) |
 | `/resources/:packageId` | `views/package/PackageView.vue` | [PackageView.md](./views/PackageView.md) |
-| `/resources/:packageId/character/:nameId` | `PackageCharacterView.vue` | [PackageCharacterView.md](./views/PackageCharacterView.md) |
+| `/resources/:packageId/character/:nameId` | `views/character/PackageCharacterView.vue` | [PackageCharacterView.md](./views/PackageCharacterView.md) |
 
 页面文档只写「这一页怎么装配」；页面私有件（`OAPackage*` / `OACharacterDetail` / `OAPackageCard` /
 `OACardArt` / `OAToolArt` / `splashTiming` 等）跟着所属页面写，不单独立模块文档。

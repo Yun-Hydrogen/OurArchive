@@ -1,14 +1,14 @@
 # PackageCharacterView — 角色详情：立绘头像、所属组织与绑定骨骼列表
 
 > 路由：`/resources/:packageId/character/:nameId`
-> 源码：`src/views/PackageCharacterView.vue`、`src/views/OACharacterDetail.vue`
+> 源码：`src/views/character/PackageCharacterView.vue`、`src/views/character/OACharacterDetail.vue`
 
 ## 关联文件
 
 | 文件 | 作用 |
 | --- | --- |
-| `src/views/PackageCharacterView.vue` | 页面外壳：路由参数提取、数据就绪监听、页头与进退场动画控制 |
-| `src/views/OACharacterDetail.vue` | 角色卡片呈现：头像立绘展示、详细信息列表、绑定骨骼清单与点击跳转 |
+| `src/views/character/PackageCharacterView.vue` | 页面外壳：路由参数提取、数据就绪监听、页头与进退场动画控制 |
+| `src/views/character/OACharacterDetail.vue` | 角色卡片呈现：头像立绘展示、详细信息列表、绑定骨骼清单与点击跳转 |
 | `src/modules/PackageProvider/usePackageContent.ts` | 资源包详情与角色数据管理（`pkg`、`characters`、`loading`、`error`、`load`） |
 | `src/modules/ViewsManager/OAPageHeader.vue` | 统一页头组件：标题、副标题、返回上级按钮（`backPosition="start"`） |
 | `src/modules/ViewsManager/useEnterAnimation.ts` | 控制卡片等待数据就绪后统一飞入的入场钩子 |

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import OACardArt from '@/views/OACardArt.vue';
-import { HOME_MENU } from '@/views/homeMenu';
+import OACardArt from './OACardArt.vue';
+import { HOME_MENU } from './homeMenu';
 import { SHELL_TIMING } from '@/modules/Shell/shellTiming';
 import { useBackgroundMusic } from '@/modules/AudioPlayer/useBackgroundMusic';
 import { useGlobalConfig } from '@/modules/ConfigProvider/useGlobalConfig';

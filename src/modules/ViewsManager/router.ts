@@ -12,31 +12,31 @@ const routes: RouteRecordRaw[] = [
   {
     path: ROUTE_PATHS.splash,
     name: ROUTE_NAMES.splash,
-    component: () => import('@/views/SplashView.vue'),
+    component: () => import('@/views/splash/SplashView.vue'),
     meta: { title: 'Our Archive' },
   },
   {
     path: ROUTE_PATHS.home,
     name: ROUTE_NAMES.home,
-    component: () => import('@/views/HomeView.vue'),
+    component: () => import('@/views/home/HomeView.vue'),
     meta: { title: 'Our Archive - 主界面' },
   },
   {
     path: ROUTE_PATHS.tools,
     name: ROUTE_NAMES.tools,
-    component: () => import('@/views/ToolsView.vue'),
+    component: () => import('@/views/tools/ToolsView.vue'),
     meta: { title: 'Our Archive - 工具' },
   },
   {
     path: ROUTE_PATHS.skeletonPreview,
     name: ROUTE_NAMES.skeletonPreview,
-    component: () => import('@/views/SkeletonPreviewView.vue'),
+    component: () => import('@/views/tools/SkeletonPreviewView.vue'),
     meta: { title: 'Our Archive - 立绘骨骼预览' },
   },
   {
     path: ROUTE_PATHS.resources,
     name: ROUTE_NAMES.resources,
-    component: () => import('@/views/ResourcesView.vue'),
+    component: () => import('@/views/resources/ResourcesView.vue'),
     meta: { title: 'Our Archive - 资源管理' },
   },
   {
@@ -48,7 +48,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: ROUTE_PATHS.packageCharacter,
     name: ROUTE_NAMES.packageCharacter,
-    component: () => import('@/views/PackageCharacterView.vue'),
+    component: () => import('@/views/character/PackageCharacterView.vue'),
     meta: { title: 'Our Archive - 角色详情' },
   },
   {
